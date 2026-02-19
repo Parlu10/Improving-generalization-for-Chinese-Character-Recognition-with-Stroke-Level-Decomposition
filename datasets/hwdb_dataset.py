@@ -1,0 +1,100 @@
+import os
+import struct
+import numpy as np
+import matplotlib.pyplot as plt
+from collections import Counter
+
+plt.rcParams['font.sans-serif'] = ['Microsoft YaHei'] 
+plt.rcParams['axes.unicode_minus'] = False
+
+def get_gnt_files(directory):
+    """Restituisce una lista di percorsi ai file .gnt nella directory specificata."""
+    if not os.path.exists(directory):
+        print(f"Errore: La directory '{directory}' non esiste.")
+        return []
+    return [
+        os.path.join(directory, f)
+        for f in os.listdir(directory)
+        if f.endswith('.gnt')
+    ]
+
+def decode_gbk(tag_code):
+    """Decodifica il tag code in formato GBK."""
+    return tag_code.decode('gbk')
+
+def read_gnt(file_path):
+    """Legge un singolo file .gnt e restituisce una lista di campioni."""
+    samples = []
+    with open(file_path, 'rb') as f:
+        while True:
+            header = f.read(10)
+            if not header or len(header) < 10:
+                break
+            
+            # Parsing dell'header (4 byte size, 2 byte tag, 2 byte width, 2 byte height)
+            sample_size = struct.unpack('<I', header[0:4])[0]
+            tag_code = decode_gbk(header[4:6])
+            width, height = struct.unpack('<HH', header[6:10])
+
+            # Lettura dei dati dell'immagine (bitmap)
+            bitmap = f.read(width * height)
+            image = np.frombuffer(bitmap, dtype=np.uint8).reshape((height, width))
+
+            samples.append({
+                "tag_code": tag_code,
+                "width": width,
+                "height": height,
+                "image": image
+            })
+    return samples
+
+def read_multiple_gnt(file_paths):
+    """Legge multipli file .gnt e concatena i risultati."""
+    all_samples = []
+    for path in file_paths:
+        print(f"Lettura di: {os.path.basename(path)}...")
+        samples = read_gnt(path)
+        all_samples.extend(samples)
+    return all_samples
+
+def find_distributions(samples):
+    """Calcola la frequenza di ogni carattere (tag_code)."""
+    return Counter(sample["tag_code"] for sample in samples)
+
+def main():
+    # 1. Configurazione percorso
+    data_dir = './data/HWDB1.0part1'
+    
+    # 2. Caricamento file
+    gnt_files = get_gnt_files(data_dir)
+    if not gnt_files:
+        return
+
+    samples = read_multiple_gnt(gnt_files)
+    print(f"\nNumero totale di campioni: {len(samples)}")
+
+    # 3. Visualizzazione esempio (Campione 210)
+    if len(samples) > 210:
+        primo_campione = samples[210]
+        print(f"Esempio - Tag Code: {primo_campione['tag_code']}")
+        
+        plt.figure(figsize=(5, 5))
+        plt.title(f"Carattere: {primo_campione['tag_code']}")
+        plt.imshow(primo_campione['image'], cmap='gray')
+        plt.axis('off')
+        plt.show()
+
+    # 4. Analisi distribuzione
+    distribution = find_distributions(samples)
+    
+    print("\n--- Top 20 Caratteri più comuni ---")
+    for tag, freq in distribution.most_common(20):
+        print(f"Carattere: {tag} | Occorrenze: {freq}")
+
+    print(f"\nNumero di classi distinte: {len(distribution)}")
+
+    rare_chars = [c for c, n in distribution.items() if n < 5]
+    print(f"Numero di caratteri rari (meno di 5 occorrenze): {len(rare_chars)}")
+
+if __name__ == "__main__":
+    main()
