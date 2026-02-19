@@ -3,6 +3,8 @@ import struct
 import numpy as np
 import matplotlib.pyplot as plt
 from collections import Counter
+import pickle
+import bz2
 
 plt.rcParams['font.sans-serif'] = ['Microsoft YaHei'] 
 plt.rcParams['axes.unicode_minus'] = False
@@ -61,6 +63,19 @@ def find_distributions(samples):
     """Calcola la frequenza di ogni carattere (tag_code)."""
     return Counter(sample["tag_code"] for sample in samples)
 
+def save_samples(samples, filename="samples_data.pkl.bz2"):
+    # Individua la cartella del file corrente (datasets/)
+    base_path = os.path.dirname(os.path.abspath(__file__))
+    
+    # Costruisce il percorso per risalire ed entrare in 'data'
+    # Il percorso finale sarà: .../thesis/data/samples_data.pkl
+    export_path = os.path.join(base_path, '..', 'data', filename)
+    
+    with bz2.open(export_path, 'wb') as f:
+        pickle.dump(samples, f)
+    
+    print(f"Dati esportati con successo in: {os.path.abspath(export_path)}")
+
 def main():
     # 1. Configurazione percorso
     data_dir = './data/HWDB1.0part1'
@@ -95,6 +110,8 @@ def main():
 
     rare_chars = [c for c, n in distribution.items() if n < 5]
     print(f"Numero di caratteri rari (meno di 5 occorrenze): {len(rare_chars)}")
+
+    save_samples(samples)
 
 if __name__ == "__main__":
     main()
