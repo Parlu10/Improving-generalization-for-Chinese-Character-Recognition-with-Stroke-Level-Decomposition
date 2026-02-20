@@ -1,0 +1,74 @@
+import torchvision.transforms as transforms
+import torchvision.transforms.functional as F
+from PIL import Image
+
+class ResizeWithPadding:
+    """
+    Resize preserving aspect ratio and pad to square size.
+    Final output: size x size
+    """
+
+    def __init__(self, size=32, fill=255):
+        self.size = size
+        self.fill = fill
+
+    def __call__(self, img):
+        if not isinstance(img, Image.Image):
+            raise TypeError("Input should be a PIL Image")
+
+        w, h = img.size
+
+        # Scale factor
+        scale = self.size / max(w, h)
+
+        new_w = int(w * scale)
+        new_h = int(h * scale)
+
+        # Resize keeping aspect ratio
+        img = F.resize(img, (new_h, new_w))
+
+        # Compute padding
+        pad_w = self.size - new_w
+        pad_h = self.size - new_h
+
+        padding = (
+            pad_w // 2,                  # left
+            pad_h // 2,                  # top
+            pad_w - pad_w // 2,          # right
+            pad_h - pad_h // 2           # bottom
+        )
+
+        # Apply padding
+        img = F.pad(img, padding, fill=self.fill)
+
+        return img
+
+
+    def get_transform(img_size=32, num_channels=1):
+        """
+        Returns transform pipeline matching paper configuration:
+        - Resize to 32x32
+        - Normalize to [-1, 1]
+        """
+    
+        transform_list = [
+            ResizeWithPadding(img_size)
+        ]
+    
+        # If you want to replicate 3-channel input like in the paper
+        if num_channels == 3:
+            transform_list.append(
+                transforms.Grayscale(num_output_channels=3)
+            )
+        else:
+            transform_list.append(
+                transforms.Grayscale(num_output_channels=1)
+            )
+    
+        transform_list.extend([
+            transforms.ToTensor(),
+            transforms.Normalize(mean=[0.5] * num_channels,
+                                 std=[0.5] * num_channels)
+        ])
+    
+        return transforms.Compose(transform_list)
