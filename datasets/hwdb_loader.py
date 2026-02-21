@@ -1,3 +1,9 @@
+'''
+Questo file ha come scopo quello di importare semplicemente il dataset
+facendo delle analisi preliminari su di esso.
+Il Database verrà salvato nel file pickle per poterlo aprire direttamente da lì.
+'''
+
 import os
 import struct
 import numpy as np
