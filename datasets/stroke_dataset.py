@@ -1,28 +1,41 @@
 import os
 import pickle
 import bz2
+import torch
+from torch.utils.data import Dataset
 
+class StrokeDataset(Dataset):
+    def __init__(self, samples, char2id, char2stroke):
+        self.samples = samples
+        self.char2id = char2id
+        self.char2stroke = char2stroke
+
+    def __len__(self):
+        return len(self.samples)
+
+    def __getitem__(self, idx):
+        sample = self.samples[idx]
+
+        image = sample["image"]          
+        char = sample["tag_code"]
+
+        image = torch.tensor(image, dtype=torch.float32).unsqueeze(0) / 255.0
+
+        stroke_seq = self.char2stroke[char]
+        char_id = self.char2id[char]
+
+        return image, torch.tensor(stroke_seq, dtype=torch.long), char_id
 
 def build_char2stroke(
-    samples_filename="samples_data.pkl.bz2",
+    samples,
     stroke_filename="decompose-stroke-3755.txt"
 ):
-
-    base_path = os.path.dirname(os.path.abspath(__file__))
-
-    # -------------------------
-    # 1. Carica samples HWDB
-    # -------------------------
-    samples_path = os.path.join(base_path, '..', 'data', samples_filename)
-
-    with bz2.open(samples_path, 'rb') as f:
-        samples = pickle.load(f)
-
     hwdb_chars = set(sample["tag_code"] for sample in samples)
 
     # -------------------------
     # 2. Carica file stroke
     # -------------------------
+    base_path = os.path.dirname(os.path.abspath(__file__))
     stroke_path = os.path.join(base_path, '..', 'data', stroke_filename)
 
     char2stroke_full = {}
@@ -75,4 +88,56 @@ def build_char2stroke(
 
     return char2stroke
 
-sample = build_char2stroke()
+def build_char_id_mapping(char2stroke):
+
+    valid_chars = list(char2stroke.keys())
+
+    # -------------------------
+    # 2. Ordinamento deterministico
+    # -------------------------
+    all_chars = sorted(valid_chars)
+
+    char2id = {c: i for i, c in enumerate(all_chars)}
+    id2char = {i: c for c, i in char2id.items()}
+
+    print("Numero classi:", len(char2id))
+    print("Prime 10 classi:")
+    for i in range(min(10, len(all_chars))):
+        print(i, "->", id2char[i])
+
+    return char2id, id2char
+
+
+def main():
+
+    #1
+    base_path = os.path.dirname(os.path.abspath(__file__))
+    samples_path = os.path.join(base_path, '..', 'data', "samples_data.pkl.bz2")
+    with bz2.open(samples_path, 'rb') as f:
+        samples = pickle.load(f)
+
+    char2strokes = build_char2stroke(samples)
+
+    #2
+    char2id, id2char = build_char_id_mapping(char2strokes)
+
+    #3
+    valid_samples = [
+        sample for sample in samples
+        if sample["tag_code"] in char2strokes
+    ]
+
+    #4
+    dataset = StrokeDataset(valid_samples, char2id, char2strokes)
+
+    #test
+    img, stroke, cid = dataset[0]
+
+    print(img.shape)
+    print(stroke)
+    print(cid)
+
+
+
+if __name__ == "__main__":
+    main()
