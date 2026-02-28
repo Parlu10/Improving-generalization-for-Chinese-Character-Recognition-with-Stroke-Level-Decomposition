@@ -32,9 +32,6 @@ def build_char2stroke(
 ):
     hwdb_chars = set(sample["tag_code"] for sample in samples)
 
-    # -------------------------
-    # 2. Carica file stroke
-    # -------------------------
     base_path = os.path.dirname(os.path.abspath(__file__))
     stroke_path = os.path.join(base_path, '..', 'data', stroke_filename)
 
@@ -54,7 +51,9 @@ def build_char2stroke(
             char2stroke_full[char] = stroke_seq
 
     # -------------------------
-    # 3. Intersezione
+    # Intersezione
+    # Notice that this is conceptually a different operation than the one 
+    # it's done in filter_valid_samples
     # -------------------------
     char2stroke = {}
     missing = []
@@ -65,9 +64,6 @@ def build_char2stroke(
         else:
             missing.append(char)
 
-    # -------------------------
-    # 4. Validazioni
-    # -------------------------
     for c, seq in char2stroke.items():
         if len(seq) == 0:
             raise ValueError(f"Stroke vuota per carattere {c}")
@@ -107,9 +103,10 @@ def build_char_id_mapping(char2stroke):
 
     return char2id, id2char
 
+def filter_valid_samples(samples, char2stroke):
+    return [s for s in samples if s["tag_code"] in char2stroke]
 
 def main():
-
     #1
     base_path = os.path.dirname(os.path.abspath(__file__))
     samples_path = os.path.join(base_path, '..', 'data', "samples_data.pkl.bz2")
