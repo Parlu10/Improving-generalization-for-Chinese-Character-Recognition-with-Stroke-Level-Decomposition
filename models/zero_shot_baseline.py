@@ -67,6 +67,3 @@ class ZeroShotBaseline(nn.Module):
         v_stroke = self.stroke_encoder(stroke_seq, mask)
 
         return v_img, v_stroke
-    
-def cosine_loss(v_img, v_stroke):
-    return 1 - F.cosine_similarity(v_img, v_stroke).mean()

@@ -1,8 +1,9 @@
 from numpy import argmax
 import torch
+import torch.nn as nn
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-from models.zero_shot_baseline import ZeroShotBaseline, cosine_loss
+from models.zero_shot_baseline import ZeroShotBaseline
 from utils.split import load_samples, split_by_class
 from datasets.stroke_dataset import (
     StrokeDataset,
@@ -43,6 +44,7 @@ def main():
 
     model = ZeroShotBaseline(d=256).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    criterion = nn.CosineEmbeddingLoss()
 
     for images, strokes, mask, _ in tqdm(dataloader):
 
@@ -52,7 +54,10 @@ def main():
 
         v_img, v_stroke = model(images, strokes, mask)
 
-        loss = cosine_loss(v_img, v_stroke)
+        batch_size = v_img.size(0)
+        target = torch.ones(batch_size, device=device)
+        
+        loss = criterion(v_img, v_stroke, target)
 
         optimizer.zero_grad()
         loss.backward()
