@@ -1,4 +1,3 @@
-from numpy import argmax
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -49,22 +48,34 @@ def main():
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     criterion = nn.CosineEmbeddingLoss()
 
-    for images, strokes, mask, _ in tqdm(dataloader):
+    num_epochs = 2
 
-        images = images.to(device)
-        strokes = strokes.to(device)
-        mask = mask.to(device)
+    for epoch in range(num_epochs):
+        model.train()
+        total_loss = 0.0
 
-        v_img, v_stroke = model(images, strokes, mask)
+        for images, strokes, mask, _ in tqdm(dataloader):
 
-        batch_size = v_img.size(0)
-        target = torch.ones(batch_size, device=device)
+            images = images.to(device)
+            strokes = strokes.to(device)
+            mask = mask.to(device)
+
+            v_img, v_stroke = model(images, strokes, mask)
+
+            batch_size = v_img.size(0)
+            target = torch.ones(batch_size, device=device)
+
+            loss = criterion(v_img, v_stroke, target)
+            total_loss += loss.item()
+
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
         
-        loss = criterion(v_img, v_stroke, target)
+        print(f"Epoch {epoch+1}, Loss: {total_loss/len(dataloader):.10f}")
 
-        optimizer.zero_grad()
-        loss.backward()
-        optimizer.step()
+    torch.save(model.state_dict(), "zero_shot_baseline.pth")
+    print("Modello salvato in zero_shot_baseline.pth")
 
 if __name__ == '__main__':
     main()
