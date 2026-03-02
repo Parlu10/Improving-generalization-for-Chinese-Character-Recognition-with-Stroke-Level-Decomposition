@@ -12,6 +12,7 @@ from datasets.stroke_dataset import (
     filter_valid_samples
 )
 from utils.collate import collate_fn
+from datasets.transforms import ResizeWithPadding
 
 def main():
 
@@ -32,7 +33,9 @@ def main():
     char2id, id2char = build_char_id_mapping(char2stroke)
     valid_samples = filter_valid_samples(samples, char2stroke)
 
-    dataset = StrokeDataset(valid_samples, char2id, char2stroke)
+    my_transform = ResizeWithPadding.get_transform(img_size=32, num_channels=1)
+
+    dataset = StrokeDataset(valid_samples, char2id, char2stroke, my_transform)
 
     dataloader = DataLoader(
         dataset,

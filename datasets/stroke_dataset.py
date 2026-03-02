@@ -3,12 +3,14 @@ import pickle
 import bz2
 import torch
 from torch.utils.data import Dataset
+from PIL import Image
 
 class StrokeDataset(Dataset):
-    def __init__(self, samples, char2id, char2stroke):
+    def __init__(self, samples, char2id, char2stroke, transform=None):
         self.samples = samples
         self.char2id = char2id
         self.char2stroke = char2stroke
+        self.transform = transform
 
     def __len__(self):
         return len(self.samples)
@@ -16,10 +18,15 @@ class StrokeDataset(Dataset):
     def __getitem__(self, idx):
         sample = self.samples[idx]
 
-        image = sample["image"]          
+        image_data = sample["image"]          
         char = sample["tag_code"]
 
-        image = torch.tensor(image, dtype=torch.float32).unsqueeze(0) / 255.0
+        img = Image.fromarray(image_data).convert('L')
+
+        if self.transform:
+            image = self.transform(img)
+        else:
+            image = torch.tensor(image_data, dtype=torch.float32).unsqueeze(0) / 255.0
 
         stroke_seq = self.char2stroke[char]
         char_id = self.char2id[char]
