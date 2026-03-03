@@ -24,7 +24,7 @@ class TqdmWrapper:
         self.pbar.update(len(res))
         return res
 
-def load_samples(filename="samples_data.pkl.bz2"):
+def load_samples(filename="samples_data.pkl.bz2", debug=False, debug_samples=1000, seed=42):
     base_path = os.path.dirname(os.path.abspath(__file__))
     # Assicurati che il percorso sia corretto rispetto a dove si trova split.py
     export_path = os.path.join(base_path, '..', 'data', filename)
@@ -35,7 +35,16 @@ def load_samples(filename="samples_data.pkl.bz2"):
     with bz2.open(export_path, 'rb') as f:
         with tqdm(total=file_size, unit='B', unit_scale=True, desc="Decompressione") as pbar:
             # Passiamo sia il file che la barra alla classe wrapper
-            return pickle.load(TqdmWrapper(f, pbar))
+            samples = pickle.load(TqdmWrapper(f, pbar))
+    
+    if debug:
+        print("\n[DEBUG MODE ATTIVO]")
+        random.seed(seed)
+        random.shuffle(samples)
+        samples = samples[:debug_samples]
+        print(f"Sample ridotti a: {len(samples)}")
+
+    return samples
         
 def split_by_class(samples, train_ratio=0.8, seed=42):
 
