@@ -1,11 +1,13 @@
 import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
+from utils.load_config import load_config
 from utils.split import load_samples, split_by_class
 from datasets.stroke_dataset import (
     StrokeDataset,
     build_char2stroke,
-    build_char_id_mapping
+    build_char_id_mapping,
+    filter_valid_samples
 )
 from models.zero_shot_baseline import ZeroShotBaseline
 from utils.collate import collate_fn
@@ -14,18 +16,20 @@ from tqdm import tqdm
 
 def main():
 
+    cfg = load_config("configs/baseline.yaml")
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    samples = load_samples(debug=True, debug_samples=10000)
-
+    if cfg.test.debug:
+        samples = load_samples(debug=cfg.test.debug, debug_samples=cfg.test.debug_samples)
+    else:
+        samples = load_samples()
+    
     print("Sample totali:", len(samples))
 
     char2stroke = build_char2stroke(samples)
     char2id, id2char = build_char_id_mapping(char2stroke)
-    samples = [
-        s for s in tqdm(samples)
-        if s["tag_code"] in char2stroke
-    ]
+    samples = filter_valid_samples(samples, char2stroke)
 
     print("Sample validi:", len(samples))
 
@@ -33,23 +37,23 @@ def main():
 
     print(f"test classes {len(test_samples)}")
 
-    my_transform = ResizeWithPadding.get_transform(img_size=32, num_channels=1)
+    my_transform = ResizeWithPadding.get_transform()
 
     test_dataset = StrokeDataset(test_samples, char2id, char2stroke, my_transform)
 
     test_loader = DataLoader(
         test_dataset,
-        batch_size=64,
+        batch_size=cfg.batch_size,
         shuffle=False,
         collate_fn=collate_fn
     )
 
-    model = ZeroShotBaseline(d=256).to(device)
+    model = ZeroShotBaseline(d=cfg.embedding_dim).to(device)
 
     print("Carico il modello")
 
     # se hai salvato il modello:
-    model.load_state_dict(torch.load("zero_shot_baseline.pth"))
+    model.load_state_dict(torch.load(cfg.saved_model))
 
     print("Ho caricato il modello")
 

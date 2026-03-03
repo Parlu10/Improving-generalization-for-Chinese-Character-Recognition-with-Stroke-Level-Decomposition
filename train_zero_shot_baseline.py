@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 from models.zero_shot_baseline import ZeroShotBaseline
@@ -12,8 +13,11 @@ from datasets.stroke_dataset import (
 )
 from utils.collate import collate_fn
 from datasets.transforms import ResizeWithPadding
+from utils.load_config import load_config
 
 def main():
+
+    cfg = load_config("configs/baseline.yaml")
 
     if torch.cuda.is_available():
         device = torch.device("cuda")
@@ -32,25 +36,23 @@ def main():
     char2id, id2char = build_char_id_mapping(char2stroke)
     valid_samples = filter_valid_samples(samples, char2stroke)
 
-    my_transform = ResizeWithPadding.get_transform(img_size=32, num_channels=1)
+    my_transform = ResizeWithPadding.get_transform()
 
     dataset = StrokeDataset(valid_samples, char2id, char2stroke, my_transform)
 
     dataloader = DataLoader(
         dataset,
-        batch_size=64,
+        batch_size=cfg.batch_size,
         shuffle=True,
-        num_workers=4,
+        num_workers=cfg.train.num_workers,
         collate_fn=collate_fn
     )
 
-    model = ZeroShotBaseline(d=256).to(device)
-    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    model = ZeroShotBaseline(d=cfg.embedding_dim).to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=cfg.train.lr)
     criterion = nn.CosineEmbeddingLoss()
 
-    num_epochs = 2
-
-    for epoch in range(num_epochs):
+    for epoch in range(cfg.train.num_epochs):
         model.train()
         total_loss = 0.0
 
@@ -74,8 +76,8 @@ def main():
         
         print(f"Epoch {epoch+1}, Loss: {total_loss/len(dataloader):.10f}")
 
-    torch.save(model.state_dict(), "zero_shot_baseline.pth")
-    print("Modello salvato in zero_shot_baseline.pth")
+    torch.save(model.state_dict(), cfg.saved_model)
+    print(f"Modello salvato in {cfg.saved_model}")
 
 if __name__ == '__main__':
     main()

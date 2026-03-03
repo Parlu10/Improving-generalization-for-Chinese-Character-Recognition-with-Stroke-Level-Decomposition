@@ -66,4 +66,7 @@ class ZeroShotBaseline(nn.Module):
         v_img = self.image_encoder(images)
         v_stroke = self.stroke_encoder(stroke_seq, mask)
 
+        v_img = F.normalize(v_img, dim=1)
+        v_stroke = F.normalize(v_stroke, dim=1)
+
         return v_img, v_stroke

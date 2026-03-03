@@ -1,0 +1,11 @@
+batch_size: 64
+embedding_dim: 256
+saved_model: "zero_shot_baseline.pth"
+
+train:
+  num_workers: 4
+  num_epochs: 2
+  lr: 0.001
+test:
+  debug: True
+  debug_samples: 10000
