@@ -8,12 +8,10 @@ import os
 import struct
 import numpy as np
 import matplotlib.pyplot as plt
+import matplotlib.font_manager as fm
 from collections import Counter
 import pickle
 import bz2
-
-plt.rcParams['font.sans-serif'] = ['Microsoft YaHei'] 
-plt.rcParams['axes.unicode_minus'] = False
 
 def get_gnt_files(directory):
     """Restituisce una lista di percorsi ai file .gnt nella directory specificata."""
@@ -82,7 +80,33 @@ def save_samples(samples, filename="samples_data.pkl.bz2"):
     
     print(f"Dati esportati con successo in: {os.path.abspath(export_path)}")
 
+
+def set_chinese_font():
+    """Imposta automaticamente un font CJK disponibile nel sistema."""
+    preferred_fonts = [
+        'Microsoft YaHei',
+        'SimHei',               
+        'PingFang SC',          
+        'Noto Sans CJK SC',     
+        'Noto Serif CJK JP',
+        'WenQuanYi Zen Hei'    
+    ]
+    
+    available_fonts = {f.name for f in fm.fontManager.ttflist}
+    
+    for font in preferred_fonts:
+        if font in available_fonts:
+            plt.rcParams['font.family'] = 'sans-serif'
+            plt.rcParams['font.sans-serif'] = [font]
+            print(f"Font selezionato: {font}")
+            return
+    
+    print("Nessun font CJK trovato. Uso font di default.")
+
 def main():
+    set_chinese_font()
+    plt.rcParams['axes.unicode_minus'] = False
+
     # 1. Configurazione percorso
     data_dir = './data/HWDB1.0part1'
     
@@ -94,7 +118,7 @@ def main():
     samples = read_multiple_gnt(gnt_files)
     print(f"\nNumero totale di campioni: {len(samples)}")
 
-    # 3. Visualizzazione esempio (Campione 210)
+    # 3. Visualizzazione esempio
     if len(samples) > 210:
         primo_campione = samples[210]
         print(f"Esempio - Tag Code: {primo_campione['tag_code']}")
