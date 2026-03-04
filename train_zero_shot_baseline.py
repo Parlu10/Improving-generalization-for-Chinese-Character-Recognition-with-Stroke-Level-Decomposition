@@ -51,6 +51,7 @@ def main():
     model = ZeroShotBaseline(d=cfg.embedding_dim).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.train.lr)
     criterion = nn.CrossEntropyLoss()
+    t = cfg.train.temperature
 
     for epoch in range(cfg.train.num_epochs):
         model.train()
@@ -64,7 +65,7 @@ def main():
 
             v_img, v_stroke = model(images, strokes, mask)
 
-            logits = torch.matmul(v_img, v_stroke.T)
+            logits = torch.matmul(v_img, v_stroke.T) / t
 
             labels = torch.arange(logits.size(0), device=device)
 
