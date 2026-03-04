@@ -50,18 +50,12 @@ def main():
 
     model = ZeroShotBaseline(d=cfg.embedding_dim).to(device)
 
-    print("Carico il modello")
-
     # se hai salvato il modello:
     model.load_state_dict(torch.load(cfg.saved_model))
 
-    print("Ho caricato il modello")
-
     model.eval()
 
-    class_embeddings = {} #carattere -> emdedding d-dimensionale
-
-    print("Inizio costruzione del dizionario class embedding")
+    class_embeddings = {} #carattere -> emdedding d-dimensionaleh
 
     with torch.no_grad():
         print(test_samples[0])
@@ -91,8 +85,6 @@ def main():
     correct = 0
     total = 0
 
-    print("Inizio valutazione")
-
     with torch.no_grad():
 
         for images, _, _, char_ids in tqdm(test_loader):
@@ -115,6 +107,10 @@ def main():
                     correct += 1
 
                 total += 1
+
+    print(torch.var(class_matrix, dim=0).mean())
+
+    print(class_matrix[:5])
 
     accuracy = correct / total if total > 0 else 0.0
 

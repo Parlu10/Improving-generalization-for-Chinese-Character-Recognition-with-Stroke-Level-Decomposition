@@ -4,7 +4,7 @@ saved_model: "zero_shot_baseline.pth"
 
 train:
   num_workers: 4
-  num_epochs: 2
+  num_epochs: 20
   lr: 0.001
 test:
   debug: True

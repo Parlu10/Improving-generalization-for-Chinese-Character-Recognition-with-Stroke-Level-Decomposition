@@ -30,10 +30,10 @@ def main():
 
     samples = load_samples()
 
-    train_samples, test_samples, _, _ = split_by_class(samples)
+    train_samples, _, _, _ = split_by_class(samples)
 
     char2stroke = build_char2stroke(train_samples)
-    char2id, id2char = build_char_id_mapping(char2stroke)
+    char2id, _ = build_char_id_mapping(char2stroke)
     valid_samples = filter_valid_samples(samples, char2stroke)
 
     my_transform = ResizeWithPadding.get_transform()
@@ -50,7 +50,7 @@ def main():
 
     model = ZeroShotBaseline(d=cfg.embedding_dim).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.train.lr)
-    criterion = nn.CosineEmbeddingLoss()
+    criterion = nn.CrossEntropyLoss()
 
     for epoch in range(cfg.train.num_epochs):
         model.train()
@@ -64,10 +64,14 @@ def main():
 
             v_img, v_stroke = model(images, strokes, mask)
 
-            batch_size = v_img.size(0)
-            target = torch.ones(batch_size, device=device)
+            logits = torch.matmul(v_img, v_stroke.T)
 
-            loss = criterion(v_img, v_stroke, target)
+            labels = torch.arange(logits.size(0), device=device)
+
+            loss_i = criterion(logits, labels)
+            loss_s = criterion(logits.T, labels)
+            loss = (loss_i + loss_s)
+
             total_loss += loss.item()
 
             optimizer.zero_grad()
