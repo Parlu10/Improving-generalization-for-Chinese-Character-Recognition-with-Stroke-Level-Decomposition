@@ -57,11 +57,9 @@ def build_char2stroke(
             stroke_seq = [int(s) for s in stroke_str]
             char2stroke_full[char] = stroke_seq
 
-    # -------------------------
-    # Intersezione
+    # Intersection
     # Notice that this is conceptually a different operation than the one 
     # it's done in filter_valid_samples
-    # -------------------------
     char2stroke = {}
     missing = []
 
@@ -95,16 +93,12 @@ def build_char_id_mapping(char2stroke):
 
     valid_chars = list(char2stroke.keys())
 
-    # -------------------------
-    # 2. Ordinamento deterministico
-    # -------------------------
+    #Ordinamento deterministico
     all_chars = sorted(valid_chars)
 
     char2id = {c: i for i, c in enumerate(all_chars)}
     id2char = {i: c for c, i in char2id.items()}
 
-    print("Numero classi:", len(char2id))
-    print("Prime 10 classi:")
     for i in range(min(10, len(all_chars))):
         print(i, "->", id2char[i])
 

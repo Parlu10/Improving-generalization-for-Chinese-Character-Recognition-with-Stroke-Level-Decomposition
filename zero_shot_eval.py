@@ -51,17 +51,16 @@ def main():
     model = ZeroShotBaseline(d=cfg.embedding_dim).to(device)
 
     # se hai salvato il modello:
-    model.load_state_dict(torch.load(cfg.saved_model))
+    model.load_state_dict(torch.load(cfg.saved_model, map_location=device))
 
     model.eval()
 
-    class_embeddings = {} #carattere -> emdedding d-dimensionaleh
+    class_embeddings = {} #carattere (classe) -> embedding d-dimensionale
 
     with torch.no_grad():
-        print(test_samples[0])
-        for char in tqdm(test_samples):
+        for char in tqdm(test_classes):
 
-            stroke_seq = char2stroke.get(char["tag_code"])
+            stroke_seq = char2stroke.get(char)
             if stroke_seq is None:
                 continue
 
@@ -70,7 +69,7 @@ def main():
 
             v_stroke = model.stroke_encoder(seq, mask) #output di dimensione (1,d)
 
-            class_embeddings[char["tag_code"]] = v_stroke
+            class_embeddings[char] = v_stroke
 
     print(f"class embeddings size: {len(class_embeddings)}")
 
@@ -98,7 +97,7 @@ def main():
 
             preds = similarities.argmax(dim=1)
 
-            for i in range(len(preds)):
+            for i in range(len(preds)): #predizioni per ogni elemento del batch
 
                 pred_char = class_list[preds[i].item()]
                 true_char = id2char[char_ids[i].item()]

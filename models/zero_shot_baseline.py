@@ -45,13 +45,14 @@ class StrokeEncoder(nn.Module):
         emb = self.embedding(stroke_seq)  # return [B, L, d]
 
         # mask per ignorare padding
-        mask = mask.unsqueeze(-1)
+        mask = mask.unsqueeze(-1) #aggiunge dimensione a mask per renderla compatibile con l'embedding [B, L, 1].
         emb = emb * mask
 
         summed = emb.sum(dim=1)
         lengths = mask.sum(dim=1)
 
         mean = summed / lengths.clamp(min=1e-6)
+        #clamp impedisce la moltiplicazione per 0 nel caso length = 0
 
         return F.normalize(mean, dim=1)
     
