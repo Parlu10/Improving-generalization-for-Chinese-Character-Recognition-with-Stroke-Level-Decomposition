@@ -1,0 +1,4 @@
+split:
+  split_path: data/class_split.pt
+  train_ratio: 0.8
+  seed: 42

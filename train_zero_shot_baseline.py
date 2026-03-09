@@ -4,7 +4,7 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 from models.zero_shot_baseline import ZeroShotBaseline
-from utils.split import split_by_class
+from utils.split import load_or_create_split, split_by_class
 from datasets.stroke_dataset import (
     StrokeDataset,
     build_char2stroke,
@@ -19,6 +19,7 @@ from utils.load_config import load_config
 def main():
 
     cfg = load_config("configs/baseline.yaml")
+    cfg_data = load_config("configs/data.yaml")
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -26,15 +27,27 @@ def main():
 
     samples = load_samples()
 
-    train_samples, _, _, _ = split_by_class(samples)
-
-    char2stroke = build_char2stroke(train_samples)
+    char2stroke = build_char2stroke(samples)
     char2id, _ = build_char_id_mapping(char2stroke)
     valid_samples = filter_valid_samples(samples, char2stroke)
 
+    split_path = cfg_data.split.split_path
+
+    train_chars, _ = load_or_create_split(
+        valid_samples,
+        split_path,
+        train_ratio=cfg_data.split.train_ratio,
+        seed=cfg_data.split.seed
+    )
+    
+    train_samples = [
+        s for s in samples
+        if s["tag_code"] in train_chars
+    ]
+
     my_transform = ResizeWithPadding.get_transform()
 
-    dataset = StrokeDataset(valid_samples, char2id, char2stroke, my_transform)
+    dataset = StrokeDataset(train_samples, char2id, char2stroke, my_transform)
 
     dataloader = DataLoader(
         dataset,

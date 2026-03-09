@@ -2,7 +2,7 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from utils.load_config import load_config
-from utils.split import split_by_class
+from utils.split import load_split, split_by_class
 from datasets.pickle_utils import load_samples
 from datasets.stroke_dataset import (
     StrokeDataset,
@@ -18,6 +18,7 @@ from tqdm import tqdm
 def main():
 
     cfg = load_config("configs/baseline.yaml")
+    cfg_data = load_config("configs/data.yaml")
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -34,7 +35,12 @@ def main():
 
     print("Sample validi:", len(samples))
 
-    train_samples, test_samples, _, test_classes = split_by_class(samples)
+    _, test_classes = load_split(cfg_data.split.split_path)
+
+    test_samples = [
+        s for s in samples
+        if s["tag_code"] in test_classes
+    ]
 
     print(f"test classes {len(test_samples)}")
 
