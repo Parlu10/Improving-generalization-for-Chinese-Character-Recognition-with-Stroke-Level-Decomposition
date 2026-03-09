@@ -10,19 +10,22 @@ import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.font_manager as fm
 from collections import Counter
-import pickle
-import bz2
+from pickle_utils import save_samples
 
-def get_gnt_files(directory):
-    """Restituisce una lista di percorsi ai file .gnt nella directory specificata."""
-    if not os.path.exists(directory):
-        print(f"Errore: La directory '{directory}' non esiste.")
-        return []
-    return [
-        os.path.join(directory, f)
-        for f in os.listdir(directory)
-        if f.endswith('.gnt')
-    ]
+def get_gnt_files(directories):
+    """Restituisce tutti i file .gnt presenti nelle directory specificate."""
+    gnt_files = []
+    for directory in directories:
+        if not os.path.exists(directory):
+            print(f"Errore: la directory '{directory}' non esiste.")
+            continue
+        files = [
+            os.path.join(directory, f)
+            for f in os.listdir(directory)
+            if f.endswith('.gnt')
+        ]
+        gnt_files.extend(files)
+    return gnt_files
 
 def decode_gbk(tag_code):
     """Decodifica il tag code in formato GBK."""
@@ -67,19 +70,6 @@ def find_distributions(samples):
     """Calcola la frequenza di ogni carattere (tag_code)."""
     return Counter(sample["tag_code"] for sample in samples)
 
-def save_samples(samples, filename="samples_data.pkl.bz2"):
-    # Individua la cartella del file corrente (datasets/)
-    base_path = os.path.dirname(os.path.abspath(__file__))
-    
-    # Costruisce il percorso per risalire ed entrare in 'data'
-    # Il percorso finale sarà: .../thesis/data/samples_data.pkl
-    export_path = os.path.join(base_path, '..', 'data', filename)
-    
-    with bz2.open(export_path, 'wb') as f:
-        pickle.dump(samples, f)
-    
-    print(f"Dati esportati con successo in: {os.path.abspath(export_path)}")
-
 
 def set_chinese_font():
     """Imposta automaticamente un font CJK disponibile nel sistema."""
@@ -108,10 +98,14 @@ def main():
     plt.rcParams['axes.unicode_minus'] = False
 
     # 1. Configurazione percorso
-    data_dir = './data/HWDB1.0part1'
+    data_dirs = [
+        './data/HWDB1.0part1',
+        './data/HWDB1.0part2',
+        './data/HWDB1.0part3'
+    ]
     
     # 2. Caricamento file
-    gnt_files = get_gnt_files(data_dir)
+    gnt_files = get_gnt_files(data_dirs)
     if not gnt_files:
         return
 

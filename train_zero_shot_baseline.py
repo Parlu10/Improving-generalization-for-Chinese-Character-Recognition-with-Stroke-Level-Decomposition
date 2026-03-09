@@ -4,7 +4,7 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 from models.zero_shot_baseline import ZeroShotBaseline
-from utils.split import load_samples, split_by_class
+from utils.split import split_by_class
 from datasets.stroke_dataset import (
     StrokeDataset,
     build_char2stroke,
@@ -13,6 +13,7 @@ from datasets.stroke_dataset import (
 )
 from utils.collate import collate_fn
 from datasets.transforms import ResizeWithPadding
+from datasets.pickle_utils import load_samples
 from utils.load_config import load_config
 
 def main():

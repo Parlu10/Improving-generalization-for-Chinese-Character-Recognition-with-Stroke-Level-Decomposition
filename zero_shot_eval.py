@@ -2,7 +2,8 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from utils.load_config import load_config
-from utils.split import load_samples, split_by_class
+from utils.split import split_by_class
+from datasets.pickle_utils import load_samples
 from datasets.stroke_dataset import (
     StrokeDataset,
     build_char2stroke,
