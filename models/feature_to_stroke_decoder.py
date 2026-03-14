@@ -29,6 +29,10 @@ class PositionalEncoding(nn.Module):
         """
         return x + self.pe[:, :x.size(1)]
 
+def feature2sequence(x):
+    x = x.flatten(2)
+    x = x.transpose(1, 2)
+    return x
 
 def generate_square_subsequent_mask(size):
     mask = torch.triu(torch.ones(size, size), diagonal=1)
@@ -103,19 +107,37 @@ class FeatureToStrokeDecoder(nn.Module):
 
 if __name__ == "__main__":
 
+    # batch size
     B = 2
-    L = 256      # encoder sequence length
-    T = 10       # stroke sequence length
 
-    memory = torch.randn(B, L, 512)
-    tgt = torch.randint(
-        0,
-        7,
-        (B, T)
-    )
+    # encoder feature map size
+    C = 512
+    H = 16
+    W = 16
+
+    # stroke sequence length
+    T = 10
+
+    feature_map = torch.randn(B, C, H, W)
+
+    print("Feature map shape:", feature_map.shape)
+
+    memory = feature2sequence(feature_map)
+
+    print("Memory shape:", memory.shape)
+
+    tgt = torch.randint(0, 7, (B, T))
+
+    print("Target shape:", tgt.shape)
+
     mask = generate_square_subsequent_mask(T)
+
     model = FeatureToStrokeDecoder()
 
-    out = model(tgt, memory, mask)
+    logits = model(
+        tgt=tgt,
+        memory=memory,
+        tgt_mask=mask
+    )
 
-    print("Output shape:", out.shape)
+    print("Logits shape:", logits.shape)
