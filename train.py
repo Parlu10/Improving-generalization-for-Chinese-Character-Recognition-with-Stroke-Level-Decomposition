@@ -44,7 +44,7 @@ def collate_fn(batch):
 
     for img, stroke_seq, label in batch:
         images.append(img)
-        strokes.append(torch.tensor(stroke_seq, dtype=torch.long))
+        strokes.append(stroke_seq.clone().detach().long())
         labels.append(label)
 
     images = torch.stack(images)
@@ -99,7 +99,7 @@ def train():
 
     dataloader = DataLoader(
         dataset,
-        batch_size=32,
+        batch_size=64,
         shuffle=True,
         collate_fn=collate_fn
     )
