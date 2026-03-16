@@ -148,6 +148,13 @@ def train():
 
         print(f"Epoch {epoch+1} | Loss {avg_loss:.4f}")
 
+    torch.save({
+        "encoder": encoder.state_dict(),
+        "decoder": decoder.state_dict(),
+        "optimizer": optimizer.state_dict(),
+        "epoch": epoch
+    }, "stroke_model.pt")
+
 
 if __name__ == "__main__":
     train()
