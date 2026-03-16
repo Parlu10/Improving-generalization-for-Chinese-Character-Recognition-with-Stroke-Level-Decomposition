@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 import torch.optim as optim
-from datasets import StrokeDataset
+from tqdm import tqdm
 from datasets.pickle_utils import load_samples
 from datasets.stroke_dataset import (
     StrokeDataset,
@@ -11,8 +11,8 @@ from datasets.stroke_dataset import (
     filter_valid_samples
 )
 from datasets.transforms import ResizeWithPadding
-from models import Image2FeatureEncoder
-from models import (
+from models.image_to_feature_encoder import Image2FeatureEncoder
+from models.feature_to_stroke_decoder import (
     FeatureToStrokeDecoder,
     feature2sequence
 )
@@ -124,7 +124,7 @@ def train():
         decoder.train()
 
         total_loss = 0
-        for images, strokes, _ in dataloader:
+        for images, strokes, _ in tqdm(dataloader):
             images = images.to(device)
             strokes = strokes.to(device)
 
@@ -133,8 +133,8 @@ def train():
             features = encoder(images)
             seq = feature2sequence(features)
             logits = decoder(
-                seq,
-                decoder_input
+                decoder_input,
+                seq
             )
             loss = criterion(
                 logits.reshape(-1, VOCAB_SIZE),
