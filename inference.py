@@ -6,6 +6,7 @@ from datasets.stroke_dataset import (
     StrokeDataset,
     build_char2stroke,
     build_char_id_mapping,
+    build_lexicon,
     filter_valid_samples
 )
 from datasets.transforms import ResizeWithPadding
@@ -87,6 +88,53 @@ def generate_sequence_batch(encoder, decoder, images, device, max_len=30):
 
     return sequences
 
+## Lexicon Rectification
+
+def edit_distance(seq1, seq2):
+    m, n = len(seq1), len(seq2)
+
+    dp = [[0]*(n+1) for _ in range(m+1)]
+
+    for i in range(m+1):
+        dp[i][0] = i
+    for j in range(n+1):
+        dp[0][j] = j
+
+    for i in range(1, m+1):
+        for j in range(1, n+1):
+
+            if seq1[i-1] == seq2[j-1]:
+                cost = 0
+            else:
+                cost = 1
+
+            dp[i][j] = min(
+                dp[i-1][j] + 1,      # delete
+                dp[i][j-1] + 1,      # insert
+                dp[i-1][j-1] + cost  # replace
+            )
+
+    return dp[m][n]
+
+def rectify_sequence(pred_seq, lexicon):
+
+    key = tuple(pred_seq)
+
+    if key in lexicon:
+        return key
+
+    best_seq = None
+    best_dist = float("inf")
+
+    for lex_seq in lexicon.keys():
+        dist = edit_distance(pred_seq, list(lex_seq))
+
+        if dist < best_dist:
+            best_dist = dist
+            best_seq = lex_seq
+
+    return best_seq
+
 def main():
 
     cfg_data = load_config("configs/data.yaml")
@@ -98,6 +146,7 @@ def main():
     char2stroke = build_char2stroke(samples)
     char2id, id2char = build_char_id_mapping(char2stroke)
     samples = filter_valid_samples(samples, char2stroke)
+    lexicon = build_lexicon(char2stroke)
 
     _, test_classes = load_split(cfg_data.split.split_path)
 
@@ -139,8 +188,15 @@ def main():
                 true = strokes[i].tolist()
                 true = [t for t in true if t != PAD and t != EOS]
 
-                print("Predicted:", pred_sequences[i])
-                print("True     :", true)
+                pred = pred_sequences[i]
+
+                rectified = rectify_sequence(pred, lexicon)
+
+                chars = lexicon[rectified]
+
+                print("Predicted seq :", pred)
+                print("Rectified seq :", list(rectified))
+                print("Candidates    :", chars)
                 print("---")
 
 if __name__ == "__main__":

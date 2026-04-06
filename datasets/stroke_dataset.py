@@ -104,6 +104,19 @@ def build_char_id_mapping(char2stroke):
 
     return char2id, id2char
 
+def build_lexicon(char2stroke):
+    lexicon = {}
+
+    for char, seq in char2stroke.items():
+        key = tuple(seq)  # hashable
+
+        if key not in lexicon:
+            lexicon[key] = []
+
+        lexicon[key].append(char)
+
+    return lexicon
+
 def filter_valid_samples(samples, char2stroke):
     return [s for s in samples if s["tag_code"] in char2stroke]
 
