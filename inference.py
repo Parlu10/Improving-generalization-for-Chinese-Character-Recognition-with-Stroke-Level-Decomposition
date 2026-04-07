@@ -6,6 +6,7 @@ from datasets.stroke_dataset import (
     StrokeDataset,
     build_char2stroke,
     build_char_id_mapping,
+    build_confusable_set,
     build_lexicon,
     filter_valid_samples
 )
@@ -147,6 +148,7 @@ def main():
     char2id, id2char = build_char_id_mapping(char2stroke)
     samples = filter_valid_samples(samples, char2stroke)
     lexicon = build_lexicon(char2stroke)
+    confutable = build_confusable_set(lexicon)
 
     _, test_classes = load_split(cfg_data.split.split_path)
 
@@ -194,10 +196,15 @@ def main():
 
                 chars = lexicon[rectified]
 
+                if rectified in confutable:
+                    pass #implementare Siamese matching
+
                 print("Predicted seq :", pred)
                 print("Rectified seq :", list(rectified))
                 print("Candidates    :", chars)
                 print("---")
+
+                
 
 if __name__ == "__main__":
     main()

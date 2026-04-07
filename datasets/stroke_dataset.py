@@ -117,6 +117,15 @@ def build_lexicon(char2stroke):
 
     return lexicon
 
+def build_confusable_set(lexicon):
+    confusable = {}
+
+    for seq, chars in lexicon.items():
+        if len(chars) > 1:
+            confusable[seq] = chars
+
+    return confusable
+
 def filter_valid_samples(samples, char2stroke):
     return [s for s in samples if s["tag_code"] in char2stroke]
 
