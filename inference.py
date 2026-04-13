@@ -148,6 +148,8 @@ def main():
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+    encoder, decoder = load_model(device)
+
     samples = load_samples()
 
     char2stroke = build_char2stroke(samples)
@@ -182,9 +184,12 @@ def main():
     with torch.no_grad():
         for char, img in support_dict.items():
             img = torch.tensor(img, dtype=torch.float32).unsqueeze(0).unsqueeze(0).to(device) / 255.0
+
             feat = encoder(img)
             feat = feat.mean(dim=[2, 3])
-            support_features[char] = feat
+            feat = F.normalize(feat, dim=-1)
+
+            support_features[char] = feat.squeeze(0)
 
     # mapping char → index
     char2idx = {c: i for i, c in enumerate(ambiguous_chars)}
@@ -192,9 +197,9 @@ def main():
 
     # tensor globale
     support_matrix = torch.stack([
-        support_features[c].squeeze(0)
+        support_features[c]
         for c in ambiguous_chars
-    ])  # (M, D)
+    ]).to(device)
 
     ##
 
@@ -220,8 +225,6 @@ def main():
         shuffle=False,
         collate_fn=collate_fn
     )
-
-    encoder, decoder = load_model(device)
 
     with torch.no_grad():
         for images, strokes, labels in tqdm(test_loader):
