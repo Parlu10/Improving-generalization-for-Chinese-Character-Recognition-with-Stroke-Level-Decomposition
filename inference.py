@@ -237,6 +237,10 @@ def main():
                 device
             )
 
+            features = encoder(images)
+            features = features.mean(dim=[2,3])
+            features = F.normalize(features, dim=-1)
+
             for i in range(len(pred_sequences)):
                 true = strokes[i].tolist()
                 true = [t for t in true if t != PAD and t != EOS]
@@ -248,21 +252,15 @@ def main():
                 chars = lexicon[rectified]
 
                 if rectified in confutable:
-                    img = images[i].unsqueeze(0)
-                    F_input = encoder(img)
-                    F_input = F_input.mean(dim=[2,3])  # (1, D)
+                    F_input = features[i].unsqueeze(0)
 
                     # prendi indici dei candidati
                     idxs = torch.tensor([char2idx[c] for c in chars], device=device)
 
                     F_cands = support_matrix[idxs]  # (N, D)
 
-                    # normalizzazione
-                    F_input_norm = torch.nn.functional.normalize(F_input, dim=-1)
-                    F_cands_norm = torch.nn.functional.normalize(F_cands, dim=-1)
-
                     # similarity in batch
-                    scores = torch.matmul(F_cands_norm, F_input_norm.T).squeeze(1)  # (N,)
+                    scores = torch.matmul(F_cands, F_input.T).squeeze(1)
 
                     best_idx = scores.argmax().item()
                     final_char = chars[best_idx]
@@ -273,6 +271,7 @@ def main():
                 print("Predicted seq :", pred)
                 print("Rectified seq :", list(rectified))
                 print("Candidates    :", chars)
+                print("Final char    :", final_char)
                 print("---")
 
                 
