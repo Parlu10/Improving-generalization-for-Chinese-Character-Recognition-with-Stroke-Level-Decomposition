@@ -226,6 +226,15 @@ def main():
         collate_fn=collate_fn
     )
 
+    total = 0
+
+    stroke_correct = 0
+    rectified_correct = 0
+    char_correct = 0
+
+    amb_total = 0
+    amb_correct = 0
+
     with torch.no_grad():
         for images, strokes, labels in tqdm(test_loader):
             images = images.to(device)
@@ -242,21 +251,26 @@ def main():
             features = F.normalize(features, dim=-1)
 
             for i in range(len(pred_sequences)):
-                true = strokes[i].tolist()
-                true = [t for t in true if t != PAD and t != EOS]
+                true_seq = strokes[i].tolist()
+                true_seq = [t for t in true_seq if t != PAD and t != EOS]
 
                 pred = pred_sequences[i]
-
                 rectified = rectify_sequence(pred, lexicon)
-
                 chars = lexicon[rectified]
+
+                true_char = labels[i]
+
+                if pred == true_seq:
+                    stroke_correct += 1
+
+                if list(rectified) == true_seq:
+                    rectified_correct += 1
 
                 if rectified in confutable:
                     F_input = features[i].unsqueeze(0)
 
                     # prendi indici dei candidati
                     idxs = torch.tensor([char2idx[c] for c in chars], device=device)
-
                     F_cands = support_matrix[idxs]  # (N, D)
 
                     # similarity in batch
@@ -268,11 +282,34 @@ def main():
                 else:
                     final_char = chars[0]
 
+                if final_char == true_char:
+                    char_correct += 1
+
+                if len(chars) > 1:
+                    amb_total += 1
+                    if final_char == true_char:
+                        amb_correct += 1
+
+                total += 1
+
                 print("Predicted seq :", pred)
                 print("Rectified seq :", list(rectified))
                 print("Candidates    :", chars)
                 print("Final char    :", final_char)
                 print("---")
+
+    stroke_acc = stroke_correct / total
+    rectified_acc = rectified_correct / total
+    char_acc = char_correct / total
+
+    print("\n===== RESULTS =====")
+    print(f"Stroke Accuracy     : {stroke_acc:.4f}")
+    print(f"Rectified Accuracy  : {rectified_acc:.4f}")
+    print(f"Character Accuracy  : {char_acc:.4f}")
+
+    if amb_total > 0:
+        amb_acc = amb_correct / amb_total
+        print(f"Ambiguous Accuracy  : {amb_acc:.4f}")
 
                 
 
