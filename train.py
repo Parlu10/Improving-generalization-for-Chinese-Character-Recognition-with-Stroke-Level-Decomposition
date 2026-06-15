@@ -81,10 +81,11 @@ def train():
 
     split_path = cfg_data.split.split_path
 
-    train_chars, _ = load_or_create_split(
+    train_chars, val_chars, _ = load_or_create_split(
         valid_samples,
         split_path,
-        train_ratio=cfg_data.split.train_ratio,
+        train_ratio=0.7,
+        val_ratio=0.15,
         seed=cfg_data.split.seed
     )
     
@@ -93,14 +94,28 @@ def train():
         if s["tag_code"] in train_chars
     ]
 
+    val_samples = [
+        s for s in samples
+        if s["tag_code"] in val_chars
+    ]
+
     my_transform = ResizeWithPadding.get_transform()
 
-    dataset = StrokeDataset(train_samples, char2id, char2stroke, my_transform)
+    train_dataset = StrokeDataset(train_samples, char2id, char2stroke, my_transform)
 
-    dataloader = DataLoader(
-        dataset,
+    val_dataset = StrokeDataset(val_samples, char2id, char2stroke, my_transform)
+
+    train_loader = DataLoader(
+        train_dataset,
         batch_size=64,
         shuffle=True,
+        collate_fn=collate_fn
+    )
+
+    val_loader = DataLoader(
+        val_dataset,
+        batch_size=64,
+        shuffle=False,
         collate_fn=collate_fn
     )
 
@@ -118,13 +133,15 @@ def train():
     )
 
     num_epochs = 20
+    best_val = float("inf")
+
     for epoch in range(num_epochs):
 
         encoder.train()
         decoder.train()
 
         total_loss = 0
-        for images, strokes, _ in tqdm(dataloader):
+        for images, strokes, _ in tqdm(train_loader):
             images = images.to(device)
             strokes = strokes.to(device)
 
@@ -144,16 +161,58 @@ def train():
             optimizer.step()
             total_loss += loss.item()
 
-        avg_loss = total_loss / len(dataloader)
+        avg_loss = total_loss / len(train_loader)
 
-        print(f"Epoch {epoch+1} | Loss {avg_loss:.4f}")
+        #Validation Set
 
-    torch.save({
-        "encoder": encoder.state_dict(),
-        "decoder": decoder.state_dict(),
-        "optimizer": optimizer.state_dict(),
-        "epoch": epoch
-    }, "stroke_model.pt")
+        encoder.eval()
+        decoder.eval()
+
+        val_loss = 0
+
+        with torch.no_grad():
+        
+            for images, strokes, _ in tqdm(val_loader):
+            
+                images = images.to(device)
+                strokes = strokes.to(device)
+
+                decoder_input, target = build_decoder_sequences(strokes)
+
+                features = encoder(images)
+                seq = feature2sequence(features)
+
+                logits = decoder(
+                    decoder_input,
+                    seq
+                )
+
+                loss = criterion(
+                    logits.reshape(-1, VOCAB_SIZE),
+                    target.reshape(-1)
+                )
+
+                val_loss += loss.item()
+
+        avg_val_loss = val_loss / len(val_loader)
+
+        print(
+            f"Epoch {epoch+1} | "
+            f"Train {avg_loss:.4f} | "
+            f"Val {avg_val_loss:.4f}"
+        )
+
+        if avg_val_loss < best_val:
+
+            best_val = avg_val_loss
+
+            torch.save({
+                "encoder": encoder.state_dict(),
+                "decoder": decoder.state_dict(),
+                "optimizer": optimizer.state_dict(),
+                "epoch": epoch,
+                "best_val_loss": best_val
+            }, "best_stroke_model.pt")
 
 
 if __name__ == "__main__":
