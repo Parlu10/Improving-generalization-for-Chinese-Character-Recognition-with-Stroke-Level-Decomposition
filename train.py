@@ -18,6 +18,7 @@ from models.feature_to_stroke_decoder import (
 )
 from utils.load_config import load_config
 from utils.split import load_or_create_split
+from torch.utils.tensorboard import SummaryWriter
 
 PAD = 0
 EOS = 6
@@ -132,6 +133,8 @@ def train():
         lr=1.0
     )
 
+    writer = SummaryWriter(log_dir="runs/experiment1")
+
     num_epochs = 20
     best_val = float("inf")
 
@@ -162,6 +165,8 @@ def train():
             total_loss += loss.item()
 
         avg_loss = total_loss / len(train_loader)
+
+        writer.add_scalar("Loss/Train", avg_loss, epoch)
 
         #Validation Set
 
@@ -196,11 +201,9 @@ def train():
 
         avg_val_loss = val_loss / len(val_loader)
 
-        print(
-            f"Epoch {epoch+1} | "
-            f"Train {avg_loss:.4f} | "
-            f"Val {avg_val_loss:.4f}"
-        )
+        print(f"Epoch {epoch+1} | Train {avg_loss:.4f} | Val {avg_val_loss:.4f}")
+
+        writer.add_scalar("Loss/Validation", avg_val_loss, epoch)
 
         if avg_val_loss < best_val:
 
@@ -213,6 +216,8 @@ def train():
                 "epoch": epoch,
                 "best_val_loss": best_val
             }, "best_stroke_model.pt")
+
+    writer.close()
 
 
 if __name__ == "__main__":
