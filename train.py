@@ -117,7 +117,7 @@ def train():
         train_dataset,
         batch_size=64,
         shuffle=True,
-        collate_fn=collate_fn
+        collate_fn=collate_fn,
         **cuda_kwargs
     )
 
@@ -125,7 +125,7 @@ def train():
         val_dataset,
         batch_size=64,
         shuffle=False,
-        collate_fn=collate_fn
+        collate_fn=collate_fn,
         **cuda_kwargs
     )
 
@@ -153,7 +153,7 @@ def train():
         decoder.train()
 
         total_loss = 0
-        for images, strokes, _ in tqdm(train_loader):
+        for images, strokes, _ in tqdm(train_loader, desc=f"Train {epoch+1}/{num_epochs}"):
             images = images.to(device)
             strokes = strokes.to(device)
 
@@ -186,7 +186,7 @@ def train():
 
         with torch.no_grad():
         
-            for images, strokes, _ in tqdm(val_loader):
+            for images, strokes, _ in tqdm(val_loader, desc=f"Val {epoch+1}/{num_epochs}", leave=False):
             
                 images = images.to(device)
                 strokes = strokes.to(device)
