@@ -1,3 +1,4 @@
+import pickle
 import torch
 from torch.utils.data import DataLoader
 import torch.nn.functional as F
@@ -166,42 +167,22 @@ def main():
         for c in lexicon[seq]:
             ambiguous_chars.add(c)
 
-    support_dict = {}
+    with open("support_features.pkl", "rb") as f:
+        support_features = pickle.load(f)
 
-    for sample in samples:
-        c = sample["tag_code"]
-
-        if c in ambiguous_chars and c not in support_dict:
-            support_dict[c] = sample["image"]
-
-    ######
-    ##TODO: cambiare i support samples in quelli utilizzati dal paper 
-    ######
-
-
-    support_features = {}
-
-    with torch.no_grad():
-        for char, img in support_dict.items():
-            img = torch.tensor(img, dtype=torch.float32).unsqueeze(0).unsqueeze(0).to(device) / 255.0
-
-            feat = encoder(img)
-            feat = feat.mean(dim=[2, 3])
-            feat = F.normalize(feat, dim=-1)
-
-            support_features[char] = feat.squeeze(0)
+    for char in support_features:
+        support_features[char]["simsun"] = support_features[char]["simsun"].to(device)
+        support_features[char]["simfang"] = support_features[char]["simfang"].to(device)
 
     # mapping char → index
-    char2idx = {c: i for i, c in enumerate(ambiguous_chars)}
-    idx2char = {i: c for c, i in char2idx.items()}
-
-    # tensor globale
-    support_matrix = torch.stack([
-        support_features[c]
-        for c in ambiguous_chars
-    ]).to(device)
-
-    ##
+    #char2idx = {c: i for i, c in enumerate(ambiguous_chars)}
+    #idx2char = {i: c for c, i in char2idx.items()}
+#
+    ## tensor globale
+    #support_matrix = torch.stack([
+    #    support_features[c]
+    #    for c in ambiguous_chars
+    #]).to(device)
 
     _, test_classes = load_split(cfg_data.split.split_path)
 
@@ -258,7 +239,7 @@ def main():
                 rectified = rectify_sequence(pred, lexicon)
                 chars = lexicon[rectified]
 
-                true_char = labels[i]
+                true_char = id2char[labels[i].item()]
 
                 if pred == true_seq:
                     stroke_correct += 1
@@ -267,15 +248,19 @@ def main():
                     rectified_correct += 1
 
                 if rectified in confutable:
-                    F_input = features[i].unsqueeze(0)
+                    F_input = features[i]
+                    scores = []
 
-                    # prendi indici dei candidati
-                    idxs = torch.tensor([char2idx[c] for c in chars], device=device)
-                    F_cands = support_matrix[idxs]  # (N, D)
-
-                    # similarity in batch
-                    scores = torch.matmul(F_cands, F_input.T).squeeze(1)
-
+                    for c in chars:
+                        feat1 = support_features[c]["simsun"]
+                        feat2 = support_features[c]["simfang"]
+                    
+                        s1 = torch.dot(F_input, feat1)     
+                        s2 = torch.dot(F_input, feat2)
+                        score = (s1 + s2) / 2
+                        scores.append(score)
+                    
+                    scores = torch.stack(scores)           
                     best_idx = scores.argmax().item()
                     final_char = chars[best_idx]
 

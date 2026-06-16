@@ -1,0 +1,145 @@
+import os
+import pickle
+from PIL import Image, ImageDraw, ImageFont
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+from datasets.pickle_utils import load_samples
+from datasets.stroke_dataset import (
+    build_char2stroke,
+    build_lexicon,
+    build_confusable_set,
+    filter_valid_samples
+)
+
+from models.image_to_feature_encoder import Image2FeatureEncoder
+
+
+# ------------------------
+# CONFIG
+# ------------------------
+
+CHECKPOINT = "stroke_model.pt"
+
+SIMSUN_PATH = "simsun.ttf"
+SIMFANG_PATH = "simfang.ttf"
+OUTPUT_FILE = "support_features.pkl"
+
+IMAGE_SIZE = 32
+FONT_SIZE = 32
+
+
+# ------------------------
+# LOAD ENCODER
+# ------------------------
+
+def load_encoder(device):
+
+    encoder = Image2FeatureEncoder().to(device)
+
+    checkpoint = torch.load(CHECKPOINT, map_location=device)
+
+    encoder.load_state_dict(checkpoint["encoder"])
+    encoder.eval()
+
+    return encoder
+
+
+# ------------------------
+# RENDER CHARACTER
+# ------------------------
+
+def render_char(char, font_path):
+    img = Image.new("L", (IMAGE_SIZE, IMAGE_SIZE), color=255)
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.truetype(font_path, FONT_SIZE)
+    bbox = draw.textbbox((0, 0), char, font=font)
+
+    w = bbox[2] - bbox[0]
+    h = bbox[3] - bbox[1]
+
+    x = (IMAGE_SIZE - w) // 2
+    y = (IMAGE_SIZE - h) // 2
+    
+    draw.text((x, y), char, fill=0, font=font)
+    return np.array(img)
+
+
+# ------------------------
+# EXTRACT FEATURE
+# ------------------------
+
+def extract_feature(encoder, image, device):
+
+    tensor = (
+        torch.tensor(image, dtype=torch.float32)
+        .unsqueeze(0)
+        .unsqueeze(0)
+        .to(device)
+        / 255.0
+    )
+
+    with torch.no_grad():
+
+        feat = encoder(tensor)
+        # global average pooling
+        feat = feat.mean(dim=[2, 3])
+        feat = F.normalize(feat, dim=-1)
+
+    return feat.squeeze(0).cpu()
+
+
+
+def main():
+
+    device = torch.device(
+        "cuda"
+        if torch.cuda.is_available()
+        else "cpu"
+    )
+    print("Device:", device)
+    encoder = load_encoder(device)
+    samples = load_samples()
+    char2stroke = build_char2stroke(samples)
+    samples = filter_valid_samples(samples, char2stroke)
+    lexicon = build_lexicon(char2stroke)
+    confusable = build_confusable_set(lexicon)
+    ambiguous_chars = set()
+
+    for seq in confusable:
+        for c in lexicon[seq]:
+            ambiguous_chars.add(c)
+
+    print("Numero caratteri ambigui:", len(ambiguous_chars))
+
+    support_features = {}
+
+    for i, char in enumerate(sorted(ambiguous_chars)):
+        try:
+            img_simsun = render_char(char, SIMSUN_PATH)
+            img_simfang = render_char(char, SIMFANG_PATH)
+
+            feat_simsun = extract_feature(encoder, img_simsun, device)
+            feat_simfang = extract_feature(encoder, img_simfang, device)
+
+            support_features[char] = {
+                "simsun": feat_simsun,
+                "simfang": feat_simfang
+            }
+
+        except Exception as e:
+            print(f"Error with '{char}':", e)
+
+        if (i + 1) % 100 == 0:
+            print(f"{i+1}/{len(ambiguous_chars)}")
+
+    with open(OUTPUT_FILE, "wb") as f:
+        pickle.dump(support_features, f)
+
+    print(f"Saved in {OUTPUT_FILE}")
+
+
+if __name__ == "__main__":
+    main()
