@@ -57,7 +57,7 @@ def split_by_class(samples, train_ratio=0.7, val_ratio=0.15, seed=42):
         test_chars
     )
 
-def load_or_create_split(samples, split_path, train_ratio=0.8, val_ratio=0.15, seed=42):
+def load_or_create_split(samples, split_path, train_ratio=0.7, val_ratio=0.15, seed=42):
 
     if os.path.exists(split_path):
         split = torch.load(split_path)

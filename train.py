@@ -71,6 +71,11 @@ def collate_fn(batch):
 def train():
     cfg_data = load_config("configs/data.yaml")
 
+    seed = cfg_data.split.seed
+
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print("Device:", device)
 
@@ -85,18 +90,18 @@ def train():
     train_chars, val_chars, _ = load_or_create_split(
         valid_samples,
         split_path,
-        train_ratio=0.7,
-        val_ratio=0.15,
-        seed=cfg_data.split.seed
+        train_ratio=cfg_data.split.train_ratio,
+        val_ratio=cfg_data.split.val_ratio,
+        seed=seed
     )
     
     train_samples = [
-        s for s in samples
+        s for s in valid_samples
         if s["tag_code"] in train_chars
     ]
 
     val_samples = [
-        s for s in samples
+        s for s in valid_samples
         if s["tag_code"] in val_chars
     ]
 
@@ -213,7 +218,8 @@ def train():
                 "encoder": encoder.state_dict(),
                 "decoder": decoder.state_dict(),
                 "optimizer": optimizer.state_dict(),
-                "epoch": epoch,
+                "char2id": char2id,
+                "epoch": epoch + 1,
                 "best_val_loss": best_val
             }, "best_stroke_model.pt")
 
