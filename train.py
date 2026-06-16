@@ -111,11 +111,14 @@ def train():
 
     val_dataset = StrokeDataset(val_samples, char2id, char2stroke, my_transform)
 
+    cuda_kwargs = {'pin_memory': True} if device.type == 'cuda' else {}
+
     train_loader = DataLoader(
         train_dataset,
         batch_size=64,
         shuffle=True,
         collate_fn=collate_fn
+        **cuda_kwargs
     )
 
     val_loader = DataLoader(
@@ -123,6 +126,7 @@ def train():
         batch_size=64,
         shuffle=False,
         collate_fn=collate_fn
+        **cuda_kwargs
     )
 
     encoder = Image2FeatureEncoder().to(device)
