@@ -1,7 +1,7 @@
 import torch
 from torch.nn.utils.rnn import pad_sequence
 
-def collate_fn(batch):
+def collate_baseline(batch):
     images, strokes, char_ids = zip(*batch)
 
     images = torch.stack(images)
@@ -14,3 +14,34 @@ def collate_fn(batch):
     char_ids = torch.tensor(char_ids)
 
     return images, padded, mask, char_ids
+
+def collate_fn(batch):
+    images = []
+    strokes = []
+    labels = []
+
+    PAD = 0
+
+    for img, stroke_seq, label in batch:
+        images.append(img)
+        strokes.append(stroke_seq.clone().detach().long())
+        labels.append(label)
+
+    images = torch.stack(images)
+    max_len = max([s.size(0) for s in strokes])
+
+    padded_strokes = []
+    for s in strokes:
+
+        pad_len = max_len - s.size(0)
+
+        padded = torch.cat([
+            s,
+            torch.full((pad_len,), PAD, dtype=torch.long)
+        ])
+
+        padded_strokes.append(padded)
+
+    strokes = torch.stack(padded_strokes)
+    labels = torch.tensor(labels)
+    return images, strokes, labels

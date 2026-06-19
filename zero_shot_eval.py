@@ -11,7 +11,7 @@ from datasets.stroke_dataset import (
     filter_valid_samples
 )
 from models.zero_shot_baseline import ZeroShotBaseline
-from utils.collate import collate_fn
+from utils.collate import collate_baseline
 from datasets.transforms import ResizeWithPadding
 from tqdm import tqdm
 
@@ -52,7 +52,7 @@ def main():
         test_dataset,
         batch_size=cfg.batch_size,
         shuffle=False,
-        collate_fn=collate_fn
+        collate_fn=collate_baseline
     )
 
     model = ZeroShotBaseline(d=cfg.embedding_dim).to(device)

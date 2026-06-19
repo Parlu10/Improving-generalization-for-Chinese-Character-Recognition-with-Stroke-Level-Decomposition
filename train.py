@@ -19,6 +19,7 @@ from models.feature_to_stroke_decoder import (
 from utils.load_config import load_config
 from utils.split import load_or_create_split
 from torch.utils.tensorboard import SummaryWriter
+from utils.collate import collate_fn
 
 PAD = 0
 EOS = 6
@@ -36,37 +37,6 @@ def build_decoder_sequences(strokes):
     target = torch.cat([strokes, eos], dim=1)
 
     return decoder_input, target
-
-
-def collate_fn(batch):
-    images = []
-    strokes = []
-    labels = []
-
-    for img, stroke_seq, label in batch:
-        images.append(img)
-        strokes.append(stroke_seq.clone().detach().long())
-        labels.append(label)
-
-    images = torch.stack(images)
-    max_len = max([s.size(0) for s in strokes])
-
-    padded_strokes = []
-    for s in strokes:
-
-        pad_len = max_len - s.size(0)
-
-        padded = torch.cat([
-            s,
-            torch.full((pad_len,), PAD, dtype=torch.long)
-        ])
-
-        padded_strokes.append(padded)
-
-    strokes = torch.stack(padded_strokes)
-    labels = torch.tensor(labels)
-    return images, strokes, labels
-
 
 def train():
     cfg_data = load_config("configs/data.yaml")

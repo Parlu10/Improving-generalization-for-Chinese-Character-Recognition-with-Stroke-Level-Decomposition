@@ -11,7 +11,7 @@ from datasets.stroke_dataset import (
     build_char_id_mapping,
     filter_valid_samples
 )
-from utils.collate import collate_fn
+from utils.collate import collate_baseline
 from datasets.transforms import ResizeWithPadding
 from datasets.pickle_utils import load_samples
 from utils.load_config import load_config
@@ -54,7 +54,7 @@ def main():
         batch_size=cfg.batch_size,
         shuffle=True,
         num_workers=cfg.train.num_workers,
-        collate_fn=collate_fn
+        collate_fn=collate_baseline
     )
 
     model = ZeroShotBaseline(d=cfg.embedding_dim).to(device)

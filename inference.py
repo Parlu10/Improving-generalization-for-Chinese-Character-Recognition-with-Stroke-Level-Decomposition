@@ -186,7 +186,7 @@ def main():
     #    for c in ambiguous_chars
     #]).to(device)
 
-    _, test_classes = load_split(cfg_data.split.split_path)
+    _, _, test_classes = load_split(cfg_data.split.split_path)
 
     test_samples = [
         s for s in samples
