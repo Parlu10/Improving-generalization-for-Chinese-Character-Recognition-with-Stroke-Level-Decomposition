@@ -225,7 +225,7 @@ def train():
                 "char2id": char2id,
                 "epoch": epoch + 1,
                 "best_val_loss": best_val
-            }, "best_stroke_model.pt")
+            }, "stroke_model.pt")
 
     writer.close()
 

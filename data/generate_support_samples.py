@@ -16,6 +16,8 @@ from datasets.stroke_dataset import (
 
 from models.image_to_feature_encoder import Image2FeatureEncoder
 
+#NOTE: execute from the root folder python -m data.generate_support_samples
+
 
 # ------------------------
 # CONFIG
@@ -23,8 +25,8 @@ from models.image_to_feature_encoder import Image2FeatureEncoder
 
 CHECKPOINT = "stroke_model.pt"
 
-SIMSUN_PATH = "simsun.ttf"
-SIMFANG_PATH = "simfang.ttf"
+SIMSUN_PATH = "data/simsun.ttf"
+SIMFANG_PATH = "data/simfang.ttf"
 OUTPUT_FILE = "support_features.pkl"
 
 IMAGE_SIZE = 32

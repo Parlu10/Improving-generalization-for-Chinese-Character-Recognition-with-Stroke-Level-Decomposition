@@ -22,6 +22,8 @@ from utils.load_config import load_config
 from utils.split import load_split
 from utils.collate import collate_fn
 
+#NOTE: this file can be executed after train.py and generate_support_samples
+
 PAD = 0
 EOS = 6
 SOS = 7
