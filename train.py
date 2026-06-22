@@ -14,7 +14,8 @@ from datasets.transforms import ResizeWithPadding
 from models.image_to_feature_encoder import Image2FeatureEncoder
 from models.feature_to_stroke_decoder import (
     FeatureToStrokeDecoder,
-    feature2sequence
+    feature2sequence,
+    generate_square_subsequent_mask
 )
 from utils.load_config import load_config
 from utils.split import load_or_create_split
@@ -131,9 +132,14 @@ def train():
             optimizer.zero_grad()
             features = encoder(images)
             seq = feature2sequence(features)
+            #generating mask
+            T = decoder_input.size(1)
+            tgt_mask = generate_square_subsequent_mask(T)
+            #
             logits = decoder(
                 decoder_input,
-                seq
+                seq,
+                tgt_mask=tgt_mask
             )
             loss = criterion(
                 logits.reshape(-1, VOCAB_SIZE),
@@ -166,9 +172,13 @@ def train():
                 features = encoder(images)
                 seq = feature2sequence(features)
 
+                T = decoder_input.size(1)
+                tgt_mask = generate_square_subsequent_mask(T)
+
                 logits = decoder(
                     decoder_input,
-                    seq
+                    seq,
+                    tgt_mask
                 )
 
                 loss = criterion(
