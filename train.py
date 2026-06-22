@@ -18,6 +18,7 @@ from models.feature_to_stroke_decoder import (
     generate_square_subsequent_mask
 )
 from utils.load_config import load_config
+from utils.metrics import batch_cer, sequence_accuracy
 from utils.split import load_or_create_split
 from torch.utils.tensorboard import SummaryWriter
 from utils.collate import collate_fn
@@ -159,6 +160,10 @@ def train():
         decoder.eval()
 
         val_loss = 0
+        val_seq_acc = 0
+        val_edits = 0
+        val_tokens = 0
+        val_cer = 0
 
         with torch.no_grad():
         
@@ -181,6 +186,12 @@ def train():
                     tgt_mask
                 )
 
+                edits, tokens = batch_cer(logits, target)
+                val_edits += edits
+                val_tokens += tokens
+                val_cer += val_edits / val_tokens
+
+
                 loss = criterion(
                     logits.reshape(-1, VOCAB_SIZE),
                     target.reshape(-1)
@@ -188,14 +199,25 @@ def train():
 
                 val_loss += loss.item()
 
-        avg_val_loss = val_loss / len(val_loader)
+                seq_acc = sequence_accuracy(
+                    logits,
+                    target,
+                    PAD
+                )
 
-        print(f"Epoch {epoch+1} | Train {avg_loss:.4f} | Val {avg_val_loss:.4f}")
+                val_seq_acc += seq_acc.item()
+
+        avg_val_loss = val_loss / len(val_loader)
+        avg_val_seq_acc = val_seq_acc / len(val_loader)
+        avg_val_cer = val_cer / len(val_loader)
+
+        print(f"Epoch {epoch+1} | Train {avg_loss:.4f} | Val {avg_val_loss:.4f} | SeqAcc {avg_val_seq_acc:.4f} | ValCER {avg_val_cer:.4f}")
 
         writer.add_scalar("Loss/Validation", avg_val_loss, epoch)
+        writer.add_scalar("Accuracy/Sequence",avg_val_seq_acc,epoch)
+        writer.add_scalar("CER",avg_val_cer,epoch)
 
         if avg_val_loss < best_val:
-
             best_val = avg_val_loss
 
             torch.save({

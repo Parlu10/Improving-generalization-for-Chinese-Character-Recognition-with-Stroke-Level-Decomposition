@@ -19,6 +19,7 @@ from models.feature_to_stroke_decoder import (
     feature2sequence
 )
 from utils.load_config import load_config
+from utils.metrics import edit_distance
 from utils.split import load_split
 from utils.collate import collate_fn
 
@@ -105,34 +106,7 @@ def generate_sequence_batch(encoder, decoder, images, device, max_len=30):
 
 ## Lexicon Rectification
 
-def edit_distance(seq1, seq2):
-    m, n = len(seq1), len(seq2)
-
-    dp = [[0]*(n+1) for _ in range(m+1)]
-
-    for i in range(m+1):
-        dp[i][0] = i
-    for j in range(n+1):
-        dp[0][j] = j
-
-    for i in range(1, m+1):
-        for j in range(1, n+1):
-
-            if seq1[i-1] == seq2[j-1]:
-                cost = 0
-            else:
-                cost = 1
-
-            dp[i][j] = min(
-                dp[i-1][j] + 1,      # delete
-                dp[i][j-1] + 1,      # insert
-                dp[i-1][j-1] + cost  # replace
-            )
-
-    return dp[m][n]
-
 def rectify_sequence(pred_seq, lexicon):
-
     key = tuple(pred_seq)
 
     if key in lexicon:
