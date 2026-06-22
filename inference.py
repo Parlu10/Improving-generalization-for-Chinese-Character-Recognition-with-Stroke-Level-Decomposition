@@ -59,18 +59,28 @@ def generate_sequence_batch(encoder, decoder, images, device, max_len=30):
 
     finished = torch.zeros(B, dtype=torch.bool, device=device)
 
-    for _ in range(max_len):
+    for step in range(max_len):
 
         logits = decoder(generated, memory)
-        
-        next_token = logits[:, -1, :].argmax(dim=-1)  # (B,)
+    
+        if step == 0:
+            probs = torch.softmax(logits[0, -1], dim=0)
+    
+            print("\n=== FIRST TOKEN ===")
+            print("argmax =", probs.argmax().item())
+    
+            for i, p in enumerate(probs):
+                print(f"token {i}: {p.item():.4f}")
+    
+        next_token = logits[:, -1, :].argmax(dim=-1)
+    
         next_token[finished] = EOS
         next_token = next_token.unsqueeze(1)
-
+    
         generated = torch.cat([generated, next_token], dim=1)
-
+    
         finished |= (next_token.squeeze(1) == EOS)
-
+    
         if finished.all():
             break
 
