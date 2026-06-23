@@ -5,6 +5,7 @@ import numpy as np
 from torch.utils.data import DataLoader
 import torch.nn.functional as F
 from tqdm import tqdm
+from rapidfuzz.distance import Levenshtein
 from datasets.pickle_utils import load_samples
 from datasets.stroke_dataset import (
     StrokeDataset,
@@ -21,7 +22,6 @@ from models.feature_to_stroke_decoder import (
     feature2sequence
 )
 from utils.load_config import load_config
-from utils.metrics import edit_distance
 from utils.split import load_split
 from utils.collate import collate_fn
 from utils.results_logger import (
@@ -110,7 +110,7 @@ def generate_sequence_batch(encoder, decoder, images, device, max_len=30):
 
         sequences.append(seq)
 
-    return sequences
+    return sequences, features
 
 ## Lexicon Rectification
 
@@ -124,7 +124,7 @@ def rectify_sequence(pred_seq, lexicon):
     best_dist = float("inf")
 
     for lex_seq in lexicon.keys():
-        dist = edit_distance(pred_seq, list(lex_seq))
+        dist = Levenshtein.distance(pred_seq, list(lex_seq))
 
         if dist < best_dist:
             best_dist = dist
