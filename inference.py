@@ -1,3 +1,4 @@
+from datetime import datetime
 import pickle
 import torch
 import numpy as np
@@ -23,6 +24,12 @@ from utils.load_config import load_config
 from utils.metrics import edit_distance
 from utils.split import load_split
 from utils.collate import collate_fn
+from utils.results_logger import (
+    save_inference_summary,
+    save_confusion_matrix,
+    save_length_stats,
+    save_predictions
+)
 
 #NOTE: this file can be executed after train.py and generate_support_samples
 
@@ -135,6 +142,7 @@ def main():
     cfg_data = load_config("configs/data.yaml")
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"device: {device}")
 
     encoder, decoder = load_model(device)
 
@@ -215,6 +223,8 @@ def main():
     }
 
     confusion = np.zeros((7, 7), dtype=np.int64)
+
+    prediction_rows = []
 
     with torch.no_grad():
         for images, strokes, labels in tqdm(test_loader):
@@ -302,9 +312,20 @@ def main():
                 gt_lengths.append(len(true_seq))   
 
                 if final_char == true_char:
-                    length_stats[bucket]["correct"] += 1 
- 
+                    length_stats[bucket]["correct"] += 1
 
+                prediction_rows.append({
+                    "true_char": true_char,
+                    "pred_char": final_char,
+                    "correct": int(final_char == true_char),
+                    "gt_seq": " ".join(map(str, true_seq)),
+                    "pred_seq": " ".join(map(str, pred)),
+                    "rectified_seq": " ".join(map(str, rectified)),
+                    "gt_len": len(true_seq),
+                    "pred_len": len(pred),
+                    "candidate_count": len(chars)
+                })
+ 
                 total += 1
                 length_stats[bucket]["total"] += 1
 
@@ -372,6 +393,29 @@ def main():
     if amb_total > 0:
         amb_acc = amb_correct / amb_total
         print(f"Ambiguous Accuracy  : {amb_acc:.4f}")
+
+
+    save_inference_summary(
+        char_acc=char_acc,
+        rectified_acc=rectified_acc,
+        raw_seq_acc=stroke_acc,
+        amb_acc=amb_acc if amb_total > 0 else "",
+        maxlen_hits=maxlen_hits,
+        total=total,
+        pred_lengths=pred_lengths,
+        gt_lengths=gt_lengths
+    )
+
+    save_length_stats(length_stats)
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+    save_confusion_matrix(
+        confusion,
+        output_file=f"stroke_confusion_matrix{timestamp}.csv"
+    )
+
+    save_predictions(prediction_rows)
 
                 
 
