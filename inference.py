@@ -1,5 +1,6 @@
 import pickle
 import torch
+import numpy as np
 from torch.utils.data import DataLoader
 import torch.nn.functional as F
 from tqdm import tqdm
@@ -64,14 +65,14 @@ def generate_sequence_batch(encoder, decoder, images, device, max_len=30):
 
         logits = decoder(generated, memory)
     
-        if step == 0:
-            probs = torch.softmax(logits[0, -1], dim=0)
-    
-            print("\n=== FIRST TOKEN ===")
-            print("argmax =", probs.argmax().item())
-    
-            for i, p in enumerate(probs):
-                print(f"token {i}: {p.item():.4f}")
+        #if step == 0:
+        #    probs = torch.softmax(logits[0, -1], dim=0)
+    #
+        #    print("\n=== FIRST TOKEN ===")
+        #    print("argmax =", probs.argmax().item())
+    #
+        #    for i, p in enumerate(probs):
+        #        print(f"token {i}: {p.item():.4f}")
     
         next_token = logits[:, -1, :].argmax(dim=-1)
     
@@ -202,6 +203,19 @@ def main():
     amb_total = 0
     amb_correct = 0
 
+    maxlen_hits = 0
+    pred_lengths = []
+    gt_lengths = []
+
+    length_stats = {
+        "1-5":   {"correct": 0, "total": 0},
+        "6-10":  {"correct": 0, "total": 0},
+        "11-15": {"correct": 0, "total": 0},
+        "16+":   {"correct": 0, "total": 0},
+    }
+
+    confusion = np.zeros((7, 7), dtype=np.int64)
+
     with torch.no_grad():
         for images, strokes, labels in tqdm(test_loader):
             images = images.to(device)
@@ -222,10 +236,30 @@ def main():
                 true_seq = [t for t in true_seq if t != PAD and t != EOS]
 
                 pred = pred_sequences[i]
+
+                max_len = max(len(true_seq), len(pred))
+
+                gt_aligned = true_seq + [EOS] * (max_len - len(true_seq))
+                pred_aligned = pred + [EOS] * (max_len - len(pred))
+
+                for gt_tok, pred_tok in zip(gt_aligned, pred_aligned):
+                    confusion[gt_tok, pred_tok] += 1
+
                 rectified = rectify_sequence(pred, lexicon)
                 chars = lexicon[rectified]
 
                 true_char = id2char[labels[i].item()]
+
+                length = len(true_seq)
+
+                if length <= 5:
+                    bucket = "1-5"
+                elif length <= 10:
+                    bucket = "6-10"
+                elif length <= 15:
+                    bucket = "11-15"
+                else:
+                    bucket = "16+"
 
                 if pred == true_seq:
                     stroke_correct += 1
@@ -261,22 +295,79 @@ def main():
                     if final_char == true_char:
                         amb_correct += 1
 
-                total += 1
+                if len(pred) == 30:
+                    maxlen_hits += 1
 
-                print("Predicted seq :", pred)
-                print("Rectified seq :", list(rectified))
-                print("Candidates    :", chars)
-                print("Final char    :", final_char)
-                print("---")
+                pred_lengths.append(len(pred))
+                gt_lengths.append(len(true_seq))   
+
+                if final_char == true_char:
+                    length_stats[bucket]["correct"] += 1 
+ 
+
+                total += 1
+                length_stats[bucket]["total"] += 1
+
+                #print("Predicted seq :", pred)
+                #print("Rectified seq :", list(rectified))
+                #print("Candidates    :", chars)
+                #print("Final char    :", final_char)
+                #print("True char     :", true_char)
+                #print("Correct       :", final_char == true_char)
+                #print("---")
 
     stroke_acc = stroke_correct / total
     rectified_acc = rectified_correct / total
     char_acc = char_correct / total
 
     print("\n===== RESULTS =====")
-    print(f"Stroke Accuracy     : {stroke_acc:.4f}")
-    print(f"Rectified Accuracy  : {rectified_acc:.4f}")
-    print(f"Character Accuracy  : {char_acc:.4f}")
+    print(f"Raw Sequence Accuracy:         {stroke_acc:.4f}")
+    print(f"Rectified Accuracy   :         {rectified_acc:.4f}")
+    print(f"Character Accuracy   :         {char_acc:.4f}")
+    print(f"Number of maxlen hits:         {maxlen_hits / total }%")
+    print(f"Average length of predictions: {np.mean(pred_lengths)}")
+    print(f"Average length of gt         : {np.mean(gt_lengths)}")
+
+    token_names = {
+        0: "PAD",
+        1: "HOR",
+        2: "VER",
+        3: "LEFT",
+        4: "RIGHT",
+        5: "TURN",
+        6: "EOS"
+    }
+
+    print("\n===== STROKE CONFUSION MATRIX =====")
+    print("rows = GT, cols = PRED\n")
+
+    for gt in range(1, 7):
+
+        row = []
+
+        for pred in range(1, 7):
+            row.append(f"{confusion[gt,pred]:6d}")
+
+        print(
+            f"{token_names[gt]:>6} : "
+            + " ".join(row)
+        )
+
+    print("\n===== ACCURACY BY STROKE LENGTH =====")
+    for bucket, stats in length_stats.items():
+        total_bucket = stats["total"]
+    
+        if total_bucket == 0:
+            continue
+        
+        acc = stats["correct"] / total_bucket
+    
+        print(
+            f"{bucket:>5} strokes : "
+            f"{acc:.4f} "
+            f"({stats['correct']}/{total_bucket})"
+        )
+
 
     if amb_total > 0:
         amb_acc = amb_correct / amb_total
