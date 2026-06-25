@@ -214,6 +214,7 @@ def main():
     maxlen_hits = 0
     pred_lengths = []
     gt_lengths = []
+    total_edit_distance = 0
 
     length_stats = {
         "1-5":   {"correct": 0, "total": 0},
@@ -246,6 +247,9 @@ def main():
                 true_seq = [t for t in true_seq if t != PAD and t != EOS]
 
                 pred = pred_sequences[i]
+
+                ed = Levenshtein.distance(pred, true_seq)
+                total_edit_distance += ed
 
                 max_len = max(len(true_seq), len(pred))
 
@@ -340,6 +344,7 @@ def main():
     stroke_acc = stroke_correct / total
     rectified_acc = rectified_correct / total
     char_acc = char_correct / total
+    mean_edit_distance = total_edit_distance / total
 
     print("\n===== RESULTS =====")
     print(f"Raw Sequence Accuracy:         {stroke_acc:.4f}")
@@ -348,6 +353,7 @@ def main():
     print(f"Number of maxlen hits:         {maxlen_hits / total }%")
     print(f"Average length of predictions: {np.mean(pred_lengths)}")
     print(f"Average length of gt         : {np.mean(gt_lengths)}")
+    print(f"Mean Edit Distance   :         {mean_edit_distance:.4f}")
 
     token_names = {
         0: "PAD",
