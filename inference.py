@@ -231,14 +231,13 @@ def main():
         for images, strokes, labels in tqdm(test_loader):
             images = images.to(device)
 
-            pred_sequences = generate_sequence_batch(
+            pred_sequences, features = generate_sequence_batch(
                 encoder,
                 decoder,
                 images,
                 device
             )
 
-            features = encoder(images)
             features = features.mean(dim=[2,3])
             features = F.normalize(features, dim=-1)
 
