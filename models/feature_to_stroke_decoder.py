@@ -53,27 +53,18 @@ class FeatureToStrokeDecoder(nn.Module):
     ):
         super().__init__()
 
-        # stroke embedding
         self.embedding = nn.Embedding(vocab_size, d_model)
-
-        # positional encoding
         self.positional_encoding = PositionalEncoding(d_model, max_len)
-
-        # transformer decoder layer
         decoder_layer = nn.TransformerDecoderLayer(
             d_model=d_model,
             nhead=num_heads,
             dim_feedforward=dim_feedforward,
             batch_first=True
         )
-
-        # full decoder
         self.decoder = nn.TransformerDecoder(
             decoder_layer,
             num_layers=num_layers
         )
-
-        # output classifier
         self.fc_out = nn.Linear(d_model, vocab_size)
 
     def forward(self, tgt, memory, tgt_mask=None):
@@ -84,23 +75,14 @@ class FeatureToStrokeDecoder(nn.Module):
         returns:
         logits (B, T, vocab_size)
         """
-
-        # embedding
         x = self.embedding(tgt)
-
-        # positional encoding
         x = self.positional_encoding(x)
-
-        # transformer decoding
         output = self.decoder(
             tgt=x,
             memory=memory,
             tgt_mask=tgt_mask
         )
-
-        # classification
         logits = self.fc_out(output)
-
         return logits
 
 

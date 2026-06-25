@@ -346,13 +346,13 @@ def main():
     mean_edit_distance = total_edit_distance / total
 
     print("\n===== RESULTS =====")
-    print(f"Raw Sequence Accuracy:         {stroke_acc:.4f}")
-    print(f"Rectified Accuracy   :         {rectified_acc:.4f}")
-    print(f"Character Accuracy   :         {char_acc:.4f}")
-    print(f"Number of maxlen hits:         {maxlen_hits / total }%")
-    print(f"Average length of predictions: {np.mean(pred_lengths)}")
+    print(f"Raw Sequence Accuracy        : {stroke_acc:.4f}")
+    print(f"Rectified Accuracy           : {rectified_acc:.4f}")
+    print(f"Character Accuracy           : {char_acc:.4f}")
+    print(f"Number of maxlen hits        : {maxlen_hits / total }%")
     print(f"Average length of gt         : {np.mean(gt_lengths)}")
-    print(f"Mean Edit Distance   :         {mean_edit_distance:.4f}")
+    print(f"Average length of predictions: {np.mean(pred_lengths)}")
+    print(f"Mean Edit Distance           : {mean_edit_distance:.4f}")
 
     token_names = {
         0: "PAD",
@@ -408,19 +408,20 @@ def main():
         maxlen_hits=maxlen_hits,
         total=total,
         pred_lengths=pred_lengths,
-        gt_lengths=gt_lengths
+        gt_lengths=gt_lengths,
+        mean_edit_distance=mean_edit_distance
     )
 
-    save_length_stats(length_stats)
-
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+    save_length_stats(length_stats)
 
     save_confusion_matrix(
         confusion,
         output_file=f"stroke_confusion_matrix{timestamp}.csv"
     )
 
-    save_predictions(prediction_rows)
+    save_predictions(prediction_rows, f"predictions{timestamp}.csv")
 
                 
 

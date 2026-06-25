@@ -14,6 +14,7 @@ def save_inference_summary(
     total,
     pred_lengths,
     gt_lengths,
+    mean_edit_distance,
     output_file="inference_summary.csv"
 ):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -32,7 +33,8 @@ def save_inference_summary(
                 "amb_acc",
                 "maxlen_ratio",
                 "avg_pred_len",
-                "avg_gt_len"
+                "avg_gt_len",
+                "mean_edit_distance"
             ])
 
         writer.writerow([
@@ -43,7 +45,8 @@ def save_inference_summary(
             amb_acc,
             maxlen_hits / total,
             np.mean(pred_lengths),
-            np.mean(gt_lengths)
+            np.mean(gt_lengths),
+            mean_edit_distance
         ])
 
 def save_length_stats(
