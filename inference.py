@@ -215,6 +215,9 @@ def main():
     pred_lengths = []
     gt_lengths = []
     total_edit_distance = 0
+    prefix_correct = 0
+    prefix_tokens = 0
+    total_gt_tokens = 0
 
     length_stats = {
         "1-5":   {"correct": 0, "total": 0},
@@ -246,6 +249,21 @@ def main():
                 true_seq = [t for t in true_seq if t != PAD and t != EOS]
 
                 pred = pred_sequences[i]
+
+                if len(pred) >= len(true_seq):
+                    if pred[:len(true_seq)] == true_seq:
+                        prefix_correct += 1 
+
+                correct_prefix_len = 0
+
+                for gt_tok, pred_tok in zip(true_seq, pred):
+                    if gt_tok == pred_tok:
+                        correct_prefix_len += 1
+                    else:
+                        break
+                    
+                prefix_tokens += correct_prefix_len
+                total_gt_tokens += len(true_seq)
 
                 ed = Levenshtein.distance(pred, true_seq)
                 total_edit_distance += ed
@@ -344,15 +362,19 @@ def main():
     rectified_acc = rectified_correct / total
     char_acc = char_correct / total
     mean_edit_distance = total_edit_distance / total
+    prefix_acc = prefix_correct / total
+    prefix_token_acc = prefix_tokens / total_gt_tokens
 
     print("\n===== RESULTS =====")
     print(f"Raw Sequence Accuracy        : {stroke_acc:.4f}")
     print(f"Rectified Accuracy           : {rectified_acc:.4f}")
     print(f"Character Accuracy           : {char_acc:.4f}")
+    print(f"Correct Prefix Tokens        : {prefix_token_acc:.4f}")
     print(f"Number of maxlen hits        : {maxlen_hits / total }%")
     print(f"Average length of gt         : {np.mean(gt_lengths)}")
     print(f"Average length of predictions: {np.mean(pred_lengths)}")
     print(f"Mean Edit Distance           : {mean_edit_distance:.4f}")
+    print(f"Prefix Accuracy              : {prefix_acc:.4f}")
 
     token_names = {
         0: "PAD",
