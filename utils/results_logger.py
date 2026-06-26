@@ -19,9 +19,9 @@ def save_inference_summary(
 ):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    file_exists = os.path.isfile(output_file)
+    file_exists = os.path.isfile(f"results/{output_file}")
 
-    with open(output_file, "a", newline="", encoding="utf-8") as f:
+    with open(f"results/{output_file}", "a", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
 
         if not file_exists:
@@ -67,9 +67,9 @@ def save_length_stats(
 
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    file_exists = os.path.isfile(output_file)
+    file_exists = os.path.isfile(f"results/{output_file}")
 
-    with open(output_file, "a", newline="", encoding="utf-8") as f:
+    with open(f"results/{output_file}", "a", newline="", encoding="utf-8") as f:
 
         writer = csv.writer(f)
 
@@ -129,8 +129,8 @@ def save_confusion_matrix(confusion, output_file="stroke_confusion_matrix.csv", 
         columns=token_names
     )
 
-    df.to_csv(output_file)
+    df.to_csv(f"results/{output_file}")
 
 def save_predictions(prediction_rows, output_file="predictions.csv"):
     df = pd.DataFrame(prediction_rows)
-    df.to_csv(output_file, index=False, encoding="utf-8-sig")
+    df.to_csv(f"results/{output_file}", index=False, encoding="utf-8-sig")
