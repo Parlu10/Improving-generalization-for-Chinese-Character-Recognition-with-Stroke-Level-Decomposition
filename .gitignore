@@ -209,3 +209,6 @@ __marimo__/
 To
 runs
 PrintedCZS
+samples_data.pkl
+printed_samples.pkl
+results

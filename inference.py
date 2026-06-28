@@ -19,7 +19,7 @@ from datasets.transforms import ResizeWithPadding
 from models.image_to_feature_encoder import Image2FeatureEncoder
 from models.feature_to_stroke_decoder import (
     FeatureToStrokeDecoder,
-    feature2sequence
+    feature2sequence,
 )
 from utils.load_config import load_config
 from utils.split import load_split
@@ -54,63 +54,6 @@ def load_model(device, checkpoint_path="stroke_model.pt"):
     decoder.eval()
 
     return encoder, decoder
-
-
-def generate_sequence_batch(encoder, decoder, images, device, max_len=30):
-
-    B = images.size(0)
-
-    features = encoder(images)
-    memory = feature2sequence(features)
-
-    # inizializza tutte le sequenze con SOS
-    generated = torch.full((B, 1), SOS, dtype=torch.long, device=device)
-
-    finished = torch.zeros(B, dtype=torch.bool, device=device)
-
-    for step in range(max_len):
-
-        logits = decoder(generated, memory)
-    
-        #if step == 0:
-        #    probs = torch.softmax(logits[0, -1], dim=0)
-    #
-        #    print("\n=== FIRST TOKEN ===")
-        #    print("argmax =", probs.argmax().item())
-    #
-        #    for i, p in enumerate(probs):
-        #        print(f"token {i}: {p.item():.4f}")
-    
-        next_token = logits[:, -1, :].argmax(dim=-1)
-    
-        next_token[finished] = EOS
-        next_token = next_token.unsqueeze(1)
-    
-        generated = torch.cat([generated, next_token], dim=1)
-    
-        finished |= (next_token.squeeze(1) == EOS)
-    
-        if finished.all():
-            break
-
-    # post-process batch
-    sequences = []
-
-    for seq in generated:
-
-        seq = seq.tolist()
-
-        # rimuovi SOS
-        if seq[0] == SOS:
-            seq = seq[1:]
-
-        # tronca a EOS
-        if EOS in seq:
-            seq = seq[:seq.index(EOS)]
-
-        sequences.append(seq)
-
-    return sequences, features
 
 ## Lexicon Rectification
 
@@ -234,12 +177,10 @@ def main():
         for images, strokes, labels in tqdm(test_loader):
             images = images.to(device)
 
-            pred_sequences, features = generate_sequence_batch(
-                encoder,
-                decoder,
-                images,
-                device
-            )
+            features = encoder(images)
+            memory = feature2sequence(features)
+
+            pred_sequences = decoder.generate(memory)
 
             features = features.mean(dim=[2,3])
             features = F.normalize(features, dim=-1)
@@ -326,7 +267,7 @@ def main():
                     if final_char == true_char:
                         amb_correct += 1
 
-                if len(pred) == 30:
+                if len(pred) == 25:
                     maxlen_hits += 1
 
                 pred_lengths.append(len(pred))

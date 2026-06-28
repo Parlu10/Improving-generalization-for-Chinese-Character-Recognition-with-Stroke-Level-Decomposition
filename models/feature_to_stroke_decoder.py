@@ -2,6 +2,11 @@ import math
 import torch
 import torch.nn as nn
 
+PAD = 0
+EOS = 6
+SOS = 7
+VOCAB_SIZE = 8
+
 class PositionalEncoding(nn.Module):
 
     def __init__(self, d_model, max_len=30):
@@ -44,7 +49,7 @@ def generate_square_subsequent_mask(size):
 class FeatureToStrokeDecoder(nn.Module):
     def __init__(
         self,
-        vocab_size=7,      # PAD + 5 strokes + EOS
+        vocab_size=8,      # PAD + 5 strokes + EOS + SOS
         d_model=512,
         num_heads=4,
         num_layers=1,
@@ -84,6 +89,61 @@ class FeatureToStrokeDecoder(nn.Module):
         )
         logits = self.fc_out(output)
         return logits
+    
+    @torch.no_grad()
+    def generate(self, memory, max_len=25):
+        device = memory.device
+        B = memory.size(0)
+        # inizializza tutte le sequenze con SOS
+        generated = torch.full((B, 1), SOS, dtype=torch.long, device=device)
+
+        finished = torch.zeros(B, dtype=torch.bool, device=device)
+
+        for _ in range(max_len):
+            T_gen = generated.size(1)
+            tgt_mask = generate_square_subsequent_mask(T_gen).to(device)
+
+            logits = self(generated, memory, tgt_mask)
+
+            #if step == 0:
+            #    probs = torch.softmax(logits[0, -1], dim=0)
+        #
+            #    print("\n=== FIRST TOKEN ===")
+            #    print("argmax =", probs.argmax().item())
+        #
+            #    for i, p in enumerate(probs):
+            #        print(f"token {i}: {p.item():.4f}")
+
+            next_token = logits[:, -1, :].argmax(dim=-1)
+
+            next_token[finished] = EOS
+            next_token = next_token.unsqueeze(1)
+
+            generated = torch.cat([generated, next_token], dim=1)
+
+            finished |= (next_token.squeeze(1) == EOS)
+
+            if finished.all():
+                break
+
+        # post-process batch
+        sequences = []
+
+        for seq in generated:
+
+            seq = seq.tolist()
+
+            # rimuovi SOS
+            if seq[0] == SOS:
+                seq = seq[1:]
+
+            # tronca a EOS
+            if EOS in seq:
+                seq = seq[:seq.index(EOS)]
+
+            sequences.append(seq)
+
+        return sequences
 
 
 
