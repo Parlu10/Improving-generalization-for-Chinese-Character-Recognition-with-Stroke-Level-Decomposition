@@ -30,13 +30,11 @@ VOCAB_SIZE = 8
 
 def build_decoder_sequences(strokes):
 
-    B, T = strokes.shape
+    sos = torch.full((strokes.size(0), 1), SOS, dtype=torch.long, device=strokes.device)
 
-    sos = torch.full((B, 1), SOS, dtype=torch.long, device=strokes.device)
-    eos = torch.full((B, 1), EOS, dtype=torch.long, device=strokes.device)
+    decoder_input = torch.cat([sos, strokes[:, :-1]], dim=1)
 
-    decoder_input = torch.cat([sos, strokes], dim=1)
-    target = torch.cat([strokes, eos], dim=1)
+    target = strokes
 
     return decoder_input, target
 
@@ -114,9 +112,9 @@ def train():
         lr=1.0
     )
 
-    writer = SummaryWriter(log_dir="runs/experiment1")
+    writer = SummaryWriter(log_dir="runs/experiment3")
 
-    num_epochs = 20
+    num_epochs = 10
     best_val = float("inf")
 
     for epoch in range(num_epochs):
@@ -163,7 +161,6 @@ def train():
         val_seq_acc = 0
         val_edits = 0
         val_tokens = 0
-        val_cer = 0
 
         with torch.no_grad():
         
@@ -189,7 +186,6 @@ def train():
                 edits, tokens = batch_cer(logits, target)
                 val_edits += edits
                 val_tokens += tokens
-                val_cer += val_edits / val_tokens
 
 
                 loss = criterion(
@@ -209,7 +205,7 @@ def train():
 
         avg_val_loss = val_loss / len(val_loader)
         avg_val_seq_acc = val_seq_acc / len(val_loader)
-        avg_val_cer = val_cer / len(val_loader)
+        avg_val_cer = val_edits / val_tokens
 
         print(f"Epoch {epoch+1} | Train {avg_loss:.4f} | Val {avg_val_loss:.4f} | SeqAcc {avg_val_seq_acc:.4f} | ValCER {avg_val_cer:.4f}")
 

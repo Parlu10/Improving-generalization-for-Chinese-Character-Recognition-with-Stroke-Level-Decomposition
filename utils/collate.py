@@ -16,32 +16,36 @@ def collate_baseline(batch):
     return images, padded, mask, char_ids
 
 def collate_fn(batch):
+
     images = []
     strokes = []
     labels = []
 
     PAD = 0
+    EOS = 6
 
     for img, stroke_seq, label in batch:
         images.append(img)
-        strokes.append(stroke_seq.clone().detach().long())
         labels.append(label)
 
-    images = torch.stack(images)
-    max_len = max([s.size(0) for s in strokes])
-
-    padded_strokes = []
-    for s in strokes:
-
-        pad_len = max_len - s.size(0)
-
-        padded = torch.cat([
-            s,
-            torch.full((pad_len,), PAD, dtype=torch.long)
+        seq = torch.cat([
+            stroke_seq.long(),
+            torch.tensor([EOS], dtype=torch.long)
         ])
 
-        padded_strokes.append(padded)
+        strokes.append(seq)
+        
+    images = torch.stack(images)
 
-    strokes = torch.stack(padded_strokes)
+    max_len = max(s.size(0) for s in strokes)
+
+    padded = []
+
+    for s in strokes:
+        pad = max_len - len(s)
+
+        padded.append(torch.cat([s, torch.full((pad,), PAD, dtype=torch.long)]))
+
+    strokes = torch.stack(padded)
     labels = torch.tensor(labels)
     return images, strokes, labels
