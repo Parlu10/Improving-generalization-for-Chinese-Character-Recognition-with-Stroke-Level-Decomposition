@@ -9,7 +9,7 @@ VOCAB_SIZE = 8
 
 class PositionalEncoding(nn.Module):
 
-    def __init__(self, d_model, max_len=30):
+    def __init__(self, d_model, max_len=25):
         super().__init__()
 
         pe = torch.zeros(max_len, d_model)
@@ -54,7 +54,7 @@ class FeatureToStrokeDecoder(nn.Module):
         num_heads=4,
         num_layers=1,
         dim_feedforward=2048,
-        max_len=30
+        max_len=25
     ):
         super().__init__()
 
@@ -72,14 +72,16 @@ class FeatureToStrokeDecoder(nn.Module):
         )
         self.fc_out = nn.Linear(d_model, vocab_size)
 
-    def forward(self, tgt, memory, tgt_mask=None):
+    def forward(self, tgt, features, tgt_mask=None):
         """
         tgt: stroke tokens (B, T)
-        memory: encoder features (B, L, 512)
+        features: encoder feature map (B, C, H, W)
 
         returns:
         logits (B, T, vocab_size)
         """
+        #memory: encoder features (B, L, 512)
+        memory = feature2sequence(features)
         x = self.embedding(tgt)
         x = self.positional_encoding(x)
         output = self.decoder(
@@ -91,9 +93,9 @@ class FeatureToStrokeDecoder(nn.Module):
         return logits
     
     @torch.no_grad()
-    def generate(self, memory, max_len=25):
-        device = memory.device
-        B = memory.size(0)
+    def generate(self, features, max_len=25):
+        device = features.device
+        B = features.size(0)
         # inizializza tutte le sequenze con SOS
         generated = torch.full((B, 1), SOS, dtype=torch.long, device=device)
 
@@ -103,9 +105,8 @@ class FeatureToStrokeDecoder(nn.Module):
             T_gen = generated.size(1)
             tgt_mask = generate_square_subsequent_mask(T_gen).to(device)
 
-            logits = self(generated, memory, tgt_mask)
+            logits = self(generated, features, tgt_mask)
 
-            #if step == 0:
             #    probs = torch.softmax(logits[0, -1], dim=0)
         #
             #    print("\n=== FIRST TOKEN ===")
@@ -137,6 +138,7 @@ class FeatureToStrokeDecoder(nn.Module):
             if seq[0] == SOS:
                 seq = seq[1:]
 
+            #if step == 0:
             # tronca a EOS
             if EOS in seq:
                 seq = seq[:seq.index(EOS)]
@@ -144,42 +146,3 @@ class FeatureToStrokeDecoder(nn.Module):
             sequences.append(seq)
 
         return sequences
-
-
-
-if __name__ == "__main__":
-
-    # batch size
-    B = 2
-
-    # encoder feature map size
-    C = 512
-    H = 16
-    W = 16
-
-    # stroke sequence length
-    T = 10
-
-    feature_map = torch.randn(B, C, H, W)
-
-    print("Feature map shape:", feature_map.shape)
-
-    memory = feature2sequence(feature_map)
-
-    print("Memory shape:", memory.shape)
-
-    tgt = torch.randint(0, 7, (B, T))
-
-    print("Target shape:", tgt.shape)
-
-    mask = generate_square_subsequent_mask(T)
-
-    model = FeatureToStrokeDecoder()
-
-    logits = model(
-        tgt=tgt,
-        memory=memory,
-        tgt_mask=mask
-    )
-
-    print("Logits shape:", logits.shape)

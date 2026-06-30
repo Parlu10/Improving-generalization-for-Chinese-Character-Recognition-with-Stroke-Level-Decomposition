@@ -17,10 +17,7 @@ from datasets.stroke_dataset import (
 )
 from datasets.transforms import ResizeWithPadding
 from models.image_to_feature_encoder import Image2FeatureEncoder
-from models.feature_to_stroke_decoder import (
-    FeatureToStrokeDecoder,
-    feature2sequence,
-)
+from models.feature_to_stroke_decoder import FeatureToStrokeDecoder
 from utils.load_config import load_config
 from utils.split import load_split
 from utils.collate import collate_fn
@@ -178,9 +175,8 @@ def main():
             images = images.to(device)
 
             features = encoder(images)
-            memory = feature2sequence(features)
 
-            pred_sequences = decoder.generate(memory)
+            pred_sequences = decoder.generate(features)
 
             features = features.mean(dim=[2,3])
             features = F.normalize(features, dim=-1)
