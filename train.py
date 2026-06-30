@@ -3,6 +3,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 import torch.optim as optim
 from tqdm import tqdm
+from rapidfuzz.distance import Levenshtein
 from datasets.pickle_utils import load_samples
 from datasets.stroke_dataset import (
     StrokeDataset,
@@ -18,7 +19,6 @@ from models.feature_to_stroke_decoder import (
     generate_square_subsequent_mask
 )
 from utils.load_config import load_config
-from utils.metrics import batch_cer, sequence_accuracy
 from utils.split import load_or_create_split
 from torch.utils.tensorboard import SummaryWriter
 from utils.collate import collate_fn
@@ -112,7 +112,7 @@ def train():
         lr=1.0
     )
 
-    writer = SummaryWriter(log_dir="runs/experiment3")
+    writer = SummaryWriter(log_dir="runs/experiment4")
 
     num_epochs = 10
     best_val = float("inf")
@@ -158,9 +158,10 @@ def train():
         decoder.eval()
 
         val_loss = 0
-        val_seq_acc = 0
-        val_edits = 0
-        val_tokens = 0
+        total_val_edits = 0
+        total_val_tokens = 0
+        total_correct_sequences = 0
+        total_samples = 0
 
         with torch.no_grad():
         
@@ -170,10 +171,8 @@ def train():
                 strokes = strokes.to(device)
 
                 decoder_input, target = build_decoder_sequences(strokes)
-
                 features = encoder(images)
                 seq = feature2sequence(features)
-
                 T = decoder_input.size(1)
                 tgt_mask = generate_square_subsequent_mask(T)
 
@@ -183,11 +182,6 @@ def train():
                     tgt_mask
                 )
 
-                edits, tokens = batch_cer(logits, target)
-                val_edits += edits
-                val_tokens += tokens
-
-
                 loss = criterion(
                     logits.reshape(-1, VOCAB_SIZE),
                     target.reshape(-1)
@@ -195,34 +189,47 @@ def train():
 
                 val_loss += loss.item()
 
-                seq_acc = sequence_accuracy(
-                    logits,
-                    target,
-                    PAD
-                )
+                pred_sequences = decoder.generate(seq, max_len=25)
 
-                val_seq_acc += seq_acc.item()
+                for i in range(len(pred_sequences)):
+                    pred_seq = pred_sequences[i]
+                    
+                    true_seq = strokes[i].tolist()
+                    if PAD in true_seq:
+                        true_seq = true_seq[:true_seq.index(PAD)]
+                    if EOS in true_seq:
+                        true_seq = true_seq[:true_seq.index(EOS)]
+                    if SOS in true_seq:
+                        true_seq = [t for t in true_seq if t != SOS]
+
+                    ed = Levenshtein.distance(pred_seq, true_seq)
+                    total_val_edits += ed
+                    total_val_tokens += max(len(true_seq), 1)
+
+                    if pred_seq == true_seq:
+                        total_correct_sequences += 1
+                    total_samples += 1
 
         avg_val_loss = val_loss / len(val_loader)
-        avg_val_seq_acc = val_seq_acc / len(val_loader)
-        avg_val_cer = val_edits / val_tokens
+        avg_val_seq_acc = total_correct_sequences / total_samples
+        avg_val_cer = total_val_edits / total_val_tokens
 
-        print(f"Epoch {epoch+1} | Train {avg_loss:.4f} | Val {avg_val_loss:.4f} | SeqAcc {avg_val_seq_acc:.4f} | ValCER {avg_val_cer:.4f}")
+        print(f"Epoch {epoch+1} | Train Loss: {avg_loss:.4f} | Val Loss: {avg_val_loss:.4f} | Real SeqAcc: {avg_val_seq_acc:.4f} | Real ValCER: {avg_val_cer:.4f}")
 
         writer.add_scalar("Loss/Validation", avg_val_loss, epoch)
-        writer.add_scalar("Accuracy/Sequence",avg_val_seq_acc,epoch)
-        writer.add_scalar("CER",avg_val_cer,epoch)
+        writer.add_scalar("Accuracy/Sequence", avg_val_seq_acc, epoch)
+        writer.add_scalar("CER", avg_val_cer, epoch)
 
-        if avg_val_loss < best_val:
-            best_val = avg_val_loss
-
+        if avg_val_cer < best_val:
+            best_val = avg_val_cer
+            print(f"--> Miglioramento CER trovato ({best_val:.4f}). Salvataggio checkpoint...")
             torch.save({
                 "encoder": encoder.state_dict(),
                 "decoder": decoder.state_dict(),
                 "optimizer": optimizer.state_dict(),
                 "char2id": char2id,
                 "epoch": epoch + 1,
-                "best_val_loss": best_val
+                "best_val_cer": best_val
             }, "stroke_model.pt")
 
     writer.close()
