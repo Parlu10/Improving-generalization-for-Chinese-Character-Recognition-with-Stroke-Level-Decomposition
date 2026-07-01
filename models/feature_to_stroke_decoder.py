@@ -34,6 +34,64 @@ class PositionalEncoding(nn.Module):
         """
         return x + self.pe[:, :x.size(1)]
 
+class PositionalEncoding2D(nn.Module):
+
+    def __init__(self, d_model, height=16, width=16):
+        super().__init__()
+
+        if d_model % 4 != 0:
+            raise ValueError("d_model must be divisible by 4")
+
+        pe = torch.zeros(d_model, height, width)
+
+        d_half = d_model // 2
+
+        div_term = torch.exp(
+            torch.arange(0, d_half, 2, dtype=torch.float32)
+            * (-math.log(10000.0) / d_half)
+        )
+
+        y_pos = torch.arange(height, dtype=torch.float32).unsqueeze(1)
+        x_pos = torch.arange(width, dtype=torch.float32).unsqueeze(1)
+
+        # metà canali → coordinata y
+        pe[0:d_half:2] = (
+            torch.sin(y_pos * div_term)
+            .T.unsqueeze(2)
+            .expand(-1, -1, width)
+        )
+
+        pe[1:d_half:2] = (
+            torch.cos(y_pos * div_term)
+            .T.unsqueeze(2)
+            .expand(-1, -1, width)
+        )
+
+        # metà canali → coordinata x
+        pe[d_half::2] = (
+            torch.sin(x_pos * div_term)
+            .T.unsqueeze(1)
+            .expand(-1, height, -1)
+        )
+
+        pe[d_half+1::2] = (
+            torch.cos(x_pos * div_term)
+            .T.unsqueeze(1)
+            .expand(-1, height, -1)
+        )
+
+        self.register_buffer(
+            "pe",
+            pe.unsqueeze(0)
+        )
+
+    def forward(self, x):
+        """
+        x: (B,C,H,W)
+        """
+        return x + self.pe
+
+
 def feature2sequence(x):
     x = x.flatten(2)
     x = x.transpose(1, 2)
@@ -44,7 +102,6 @@ def generate_square_subsequent_mask(size):
 
     mask = mask.masked_fill(mask == 1, float("-inf"))
     return mask
-
 
 class FeatureToStrokeDecoder(nn.Module):
     def __init__(
@@ -60,6 +117,7 @@ class FeatureToStrokeDecoder(nn.Module):
 
         self.embedding = nn.Embedding(vocab_size, d_model)
         self.positional_encoding = PositionalEncoding(d_model, max_len)
+        self.memory_positional_encoding = PositionalEncoding2D(d_model=d_model, height=16, width=16)
         decoder_layer = nn.TransformerDecoderLayer(
             d_model=d_model,
             nhead=num_heads,
@@ -81,6 +139,7 @@ class FeatureToStrokeDecoder(nn.Module):
         logits (B, T, vocab_size)
         """
         #memory: encoder features (B, L, 512)
+        features = self.memory_positional_encoding(features)
         memory = feature2sequence(features)
         x = self.embedding(tgt)
         x = self.positional_encoding(x)
