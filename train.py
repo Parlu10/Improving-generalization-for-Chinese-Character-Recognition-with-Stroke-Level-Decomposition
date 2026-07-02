@@ -104,16 +104,16 @@ def train():
         vocab_size=VOCAB_SIZE
     ).to(device)
 
-    criterion = nn.CrossEntropyLoss(ignore_index=PAD)
+    criterion = nn.CrossEntropyLoss(ignore_index=PAD, label_smoothing=0.1)
     optimizer = optim.Adadelta(
         list(encoder.parameters()) +
         list(decoder.parameters()),
         lr=1.0
     )
 
-    writer = SummaryWriter(log_dir="runs/experiment4")
+    writer = SummaryWriter(log_dir="runs/experiment6")
 
-    num_epochs = 10
+    num_epochs = 4
     best_val = float("inf")
 
     for epoch in range(num_epochs):
