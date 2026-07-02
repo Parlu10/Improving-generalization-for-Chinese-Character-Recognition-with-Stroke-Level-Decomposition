@@ -83,6 +83,8 @@ def extract_feature(encoder, image, device):
         / 255.0
     )
 
+    tensor = (tensor - 0.5) / 0.5
+
     with torch.no_grad():
 
         feat = encoder(tensor)
