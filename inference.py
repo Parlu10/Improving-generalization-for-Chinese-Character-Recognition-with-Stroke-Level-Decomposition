@@ -1,5 +1,7 @@
 from datetime import datetime
+import os
 import pickle
+import pandas as pd
 import torch
 import numpy as np
 from torch.utils.data import DataLoader
@@ -170,6 +172,8 @@ def main():
 
     prediction_rows = []
 
+    candidate_rows = []
+
     with torch.no_grad():
         for images, strokes, labels in tqdm(test_loader):
             images = images.to(device)
@@ -287,6 +291,52 @@ def main():
                 total += 1
                 length_stats[bucket]["total"] += 1
 
+                # ---------------------------------------------------------
+                # Candidate analysis
+                # ---------------------------------------------------------
+
+                # Ordina candidati e score dal migliore al peggiore
+                ranking = sorted(
+                    zip(chars, scores),
+                    key=lambda x: x[1],
+                    reverse=True
+                )
+
+                sorted_chars = [c for c, _ in ranking]
+                sorted_scores = [float(s) for _, s in ranking]
+
+                try:
+                    gt_rank = sorted_chars.index(true_char) + 1
+                except ValueError:
+                    gt_rank = -1
+
+                candidate_rows.append({
+                
+                    "true_char": true_char,
+                    "pred_char": final_char,
+                    "correct": int(final_char == true_char),
+
+                    "gt_seq": " ".join(map(str, true_seq)),
+                    "pred_seq": " ".join(map(str, pred)),
+                    "rectified_seq": " ".join(map(str, rectified)),
+
+                    "gt_len": len(true_seq),
+                    "pred_len": len(pred),
+
+                    "candidate_count": len(chars),
+
+                    "gt_in_candidates": int(true_char in chars),
+
+                    "gt_rank": gt_rank,
+
+                    "candidates": ";".join(sorted_chars),
+
+                    "scores": ";".join(
+                        f"{s:.6f}"
+                        for s in sorted_scores
+                    )
+                })
+
                 #print("Predicted seq :", pred)
                 #print("Rectified seq :", list(rectified))
                 #print("Candidates    :", chars)
@@ -382,7 +432,19 @@ def main():
 
     save_predictions(prediction_rows, f"predictions{timestamp}.csv")
 
-                
+    candidate_csv = os.path.join(
+        "results/",
+        f"candidate_analysis{timestamp}.csv"
+    )
+    
+    pd.DataFrame(candidate_rows).to_csv(
+        candidate_csv,
+        index=False
+    )
+    
+    print("Saved candidate analysis to:", candidate_csv)
+    
+                    
 
 if __name__ == "__main__":
     main()
