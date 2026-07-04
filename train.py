@@ -105,16 +105,30 @@ def train():
     ).to(device)
 
     criterion = nn.CrossEntropyLoss(ignore_index=PAD, label_smoothing=0.1)
-    optimizer = optim.Adadelta(
+
+    PEAK_LR = 3e-4
+    WARMUP_STEPS = 2000  # ~ pochi punti percentuali della prima epoca (13638 step/epoca)
+ 
+    optimizer = optim.AdamW(
         list(encoder.parameters()) +
         list(decoder.parameters()),
-        lr=1.0
+        lr=PEAK_LR,
+        weight_decay=0.01
     )
 
-    writer = SummaryWriter(log_dir="runs/experiment6")
+    def lr_lambda(step):
+        step = max(step, 1)
+        if step < WARMUP_STEPS:
+            return step / WARMUP_STEPS
+        return (WARMUP_STEPS / step) ** 0.5
+ 
+    scheduler = optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lr_lambda)
 
-    num_epochs = 4
+    writer = SummaryWriter(log_dir="runs/experiment8")
+
+    num_epochs = 10
     best_val = float("inf")
+    global_step = 0
 
     for epoch in range(num_epochs):
 
@@ -144,6 +158,9 @@ def train():
             )
             loss.backward()
             optimizer.step()
+            scheduler.step()
+            writer.add_scalar("LR", scheduler.get_last_lr()[0], global_step)
+            global_step += 1
             total_loss += loss.item()
 
         avg_loss = total_loss / len(train_loader)
@@ -219,11 +236,12 @@ def train():
 
         if avg_val_cer < best_val:
             best_val = avg_val_cer
-            print(f"--> Miglioramento CER trovato ({best_val:.4f}). Salvataggio checkpoint...")
+            print(f"--> CER improvement found ({best_val:.4f}). Saving checkpoint...")
             torch.save({
                 "encoder": encoder.state_dict(),
                 "decoder": decoder.state_dict(),
                 "optimizer": optimizer.state_dict(),
+                "scheduler": scheduler.state_dict(),
                 "char2id": char2id,
                 "epoch": epoch + 1,
                 "best_val_cer": best_val
