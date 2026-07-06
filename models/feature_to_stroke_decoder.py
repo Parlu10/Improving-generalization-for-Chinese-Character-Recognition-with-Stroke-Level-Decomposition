@@ -112,7 +112,7 @@ class FeatureToStrokeDecoder(nn.Module):
         num_layers=1,
         dim_feedforward=2048,
         max_len=25,
-        dropout=0.2
+        dropout=0.3
     ):
         super().__init__()
 
