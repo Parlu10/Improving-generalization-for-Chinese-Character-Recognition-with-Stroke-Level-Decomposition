@@ -74,11 +74,12 @@ def train():
         if s["tag_code"] in val_chars
     ]
 
-    my_transform = ResizeWithPadding.get_transform()
+    train_transform = ResizeWithPadding.get_transform(augment=False)
+    val_transform = ResizeWithPadding.get_transform(augment=False)
 
-    train_dataset = StrokeDataset(train_samples, char2id, char2stroke, my_transform)
+    train_dataset = StrokeDataset(train_samples, char2id, char2stroke, train_transform)
 
-    val_dataset = StrokeDataset(val_samples, char2id, char2stroke, my_transform)
+    val_dataset = StrokeDataset(val_samples, char2id, char2stroke, val_transform)
 
     cuda_kwargs = {'pin_memory': True} if device.type == 'cuda' else {}
 
@@ -124,9 +125,9 @@ def train():
  
     scheduler = optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lr_lambda)
 
-    writer = SummaryWriter(log_dir="runs/experiment8")
+    writer = SummaryWriter(log_dir="runs/experiment11")
 
-    num_epochs = 10
+    num_epochs = 4
     best_val = float("inf")
     global_step = 0
 

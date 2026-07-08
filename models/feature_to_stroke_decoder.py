@@ -112,7 +112,7 @@ class FeatureToStrokeDecoder(nn.Module):
         num_layers=1,
         dim_feedforward=2048,
         max_len=25,
-        dropout=0.3
+        dropout=0.2
     ):
         super().__init__()
 
@@ -122,6 +122,7 @@ class FeatureToStrokeDecoder(nn.Module):
         decoder_layer = nn.TransformerDecoderLayer(
             d_model=d_model,
             nhead=num_heads,
+            dropout=dropout,
             dim_feedforward=dim_feedforward,
             batch_first=True
         )
