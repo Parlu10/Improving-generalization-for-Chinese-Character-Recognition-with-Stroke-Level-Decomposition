@@ -39,6 +39,7 @@ def build_decoder_sequences(strokes):
 
 def train():
     cfg_data = load_config("configs/data.yaml")
+    cfg_model = load_config("configs/model.yaml")
 
     seed = cfg_data.split.seed
 
@@ -100,10 +101,9 @@ def train():
     )
 
     encoder = Image2FeatureEncoder().to(device)
-
-    decoder = FeatureToStrokeDecoder(
-        vocab_size=VOCAB_SIZE
-    ).to(device)
+    
+    decoder_kwargs = vars(cfg_model.decoder) 
+    decoder = FeatureToStrokeDecoder(decoder_kwargs).to(device)
 
     criterion = nn.CrossEntropyLoss(ignore_index=PAD, label_smoothing=0.1)
 

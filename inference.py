@@ -37,12 +37,11 @@ EOS = 6
 SOS = 7
 VOCAB_SIZE = 8
 
-def load_model(device, checkpoint_path="stroke_model.pt"):
+def load_model(device, cfg_model, checkpoint_path="stroke_model.pt"):
 
     encoder = Image2FeatureEncoder().to(device)
-    decoder = FeatureToStrokeDecoder(
-        vocab_size=VOCAB_SIZE
-    ).to(device)
+    decoder_kwargs=vars(cfg_model)
+    decoder = FeatureToStrokeDecoder(**decoder_kwargs).to(device)
 
     checkpoint = torch.load(checkpoint_path, map_location=device)
 
@@ -82,11 +81,12 @@ def cosine_similarity(f1, f2):
 def main():
 
     cfg_data = load_config("configs/data.yaml")
+    cfg_model = load_config("configs/model.yaml")
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"device: {device}")
 
-    encoder, decoder = load_model(device)
+    encoder, decoder = load_model(device, cfg_model)
 
     samples = load_samples()
 
