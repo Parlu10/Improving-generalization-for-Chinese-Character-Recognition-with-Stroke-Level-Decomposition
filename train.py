@@ -17,6 +17,7 @@ from models.feature_to_stroke_decoder import (
     FeatureToStrokeDecoder,
     generate_square_subsequent_mask
 )
+from utils.experiment_helper import get_next_experiment_number
 from utils.load_config import load_config
 from utils.split import load_or_create_split
 from torch.utils.tensorboard import SummaryWriter
@@ -103,7 +104,7 @@ def train():
     encoder = Image2FeatureEncoder().to(device)
     
     decoder_kwargs = vars(cfg_model.decoder) 
-    decoder = FeatureToStrokeDecoder(decoder_kwargs).to(device)
+    decoder = FeatureToStrokeDecoder(**decoder_kwargs).to(device)
 
     criterion = nn.CrossEntropyLoss(ignore_index=PAD, label_smoothing=0.1)
 
@@ -125,9 +126,11 @@ def train():
  
     scheduler = optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lr_lambda)
 
-    writer = SummaryWriter(log_dir="runs/experiment11")
+    experiment_num = get_next_experiment_number()
+    experiment_name = f"experiment{experiment_num}"
+    writer = SummaryWriter(log_dir=f"runs/{experiment_name}")
 
-    num_epochs = 4
+    num_epochs = 5
     best_val = float("inf")
     global_step = 0
 
@@ -245,8 +248,9 @@ def train():
                 "scheduler": scheduler.state_dict(),
                 "char2id": char2id,
                 "epoch": epoch + 1,
-                "best_val_cer": best_val
-            }, "stroke_model.pt")
+                "best_val_cer": best_val,
+                "decoder_config": decoder_kwargs
+            }, f"{experiment_name}_epoch{epoch+1}.pt")
 
     writer.close()
 
