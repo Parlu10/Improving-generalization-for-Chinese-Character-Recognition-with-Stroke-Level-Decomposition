@@ -44,16 +44,27 @@ class ResizeWithPadding:
         return img
 
 
-    def get_transform(img_size=32, num_channels=1):
+    def get_transform(img_size=32, num_channels=1, augment=False):
         """
         Returns transform pipeline matching paper configuration:
         - Resize to 32x32
         - Normalize to [-1, 1]
         """
     
-        transform_list = [
-            ResizeWithPadding(img_size)
-        ]
+        transform_list = []
+
+        if augment:
+            transform_list.extend([
+                transforms.RandomAffine(
+                    degrees=0,
+                    translate=(0.05, 0.05),
+                    scale=(0.9, 1.1),
+                    shear=0,
+                    fill=255
+                )
+            ])
+
+        transform_list.append(ResizeWithPadding(img_size))
     
         # If you want to replicate 3-channel input like in the paper
         if num_channels == 3:
