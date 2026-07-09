@@ -5,13 +5,6 @@ import io
 from tqdm import tqdm
 
 
-import pickle
-import bz2
-import os
-import io
-from tqdm import tqdm
-
-
 def save_samples(samples, filename="samples_data.pkl", compress=False, compresslevel=5):
     base_path = os.path.dirname(os.path.abspath(__file__))
     

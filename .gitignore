@@ -213,3 +213,4 @@ samples_data.pkl
 printed_samples.pkl
 results
 analysis_results
+*.pt
