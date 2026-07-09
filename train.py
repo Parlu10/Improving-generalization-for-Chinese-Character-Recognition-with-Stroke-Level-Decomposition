@@ -106,6 +106,10 @@ def train():
     decoder_kwargs = vars(cfg_model.decoder) 
     decoder = FeatureToStrokeDecoder(**decoder_kwargs).to(device)
 
+    print("\n===== DECODER CONFIG =====")
+    for key, value in decoder_kwargs.items():
+        print(f"{key:20s}: {value}")
+
     criterion = nn.CrossEntropyLoss(ignore_index=PAD, label_smoothing=0.1)
 
     PEAK_LR = 3e-4

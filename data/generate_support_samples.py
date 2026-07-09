@@ -1,6 +1,7 @@
 import os
 import pickle
 from PIL import Image, ImageDraw, ImageFont
+import argparse
 
 import numpy as np
 import torch
@@ -23,7 +24,7 @@ from models.image_to_feature_encoder import Image2FeatureEncoder
 # CONFIG
 # ------------------------
 
-CHECKPOINT = "stroke_model.pt"
+#CHECKPOINT = "experiment12_epoch1.pt"
 
 SIMSUN_PATH = "data/simsun.ttf"
 SIMFANG_PATH = "data/simfang.ttf"
@@ -37,11 +38,11 @@ FONT_SIZE = 32
 # LOAD ENCODER
 # ------------------------
 
-def load_encoder(device):
+def load_encoder(device, checkpoint_path):
 
     encoder = Image2FeatureEncoder().to(device)
 
-    checkpoint = torch.load(CHECKPOINT, map_location=device)
+    checkpoint = torch.load(checkpoint_path, map_location=device)
 
     encoder.load_state_dict(checkpoint["encoder"])
     encoder.eval()
@@ -98,13 +99,19 @@ def extract_feature(encoder, image, device):
 
 def main():
 
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--checkpoint", type=str, required=True,
+                         help="Path al checkpoint da cui estrarre l'encoder, es. checkpoints/experiment12_epoch3.pt")
+    args = parser.parse_args()
+
+
     device = torch.device(
         "cuda"
         if torch.cuda.is_available()
         else "cpu"
     )
     print("Device:", device)
-    encoder = load_encoder(device)
+    encoder = load_encoder(device, args.checkpoint)
     samples = load_samples()
     char2stroke = build_char2stroke(samples)
     samples = filter_valid_samples(samples, char2stroke)
