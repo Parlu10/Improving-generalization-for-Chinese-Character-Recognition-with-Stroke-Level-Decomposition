@@ -5,7 +5,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 
-CSV_FILE = "results/predictions20260702_175346.csv"
+CSV_FILE = "results/predictions20260709_143950.csv"
 OUT_DIR = "analysis_results"
 
 os.makedirs(OUT_DIR, exist_ok=True)
@@ -838,6 +838,294 @@ plt.savefig(
 )
 
 plt.close()
+
+def analyze_overgeneration_errors(df, out_dir=OUT_DIR, minor_threshold=1):
+    """
+    Analyzes 'Over-generation' errors (pred_len > gt_len), splitting them
+    based on how much the edit distance exceeds the pure length difference
+    (excess_len).
+
+    Since edit_distance >= excess_len always (at least excess_len operations
+    are needed just to match lengths), the quantity
+
+        extra_errors = edit_distance - excess_len
+
+    measures how many "real" content errors exist, regardless of where they
+    occur in the sequence (thanks to Levenshtein's optimal alignment, a wrong
+    token in the middle of the sequence weighs the same as one at the end).
+
+    - 'Minor' (visual detail)        : extra_errors <= minor_threshold
+    - 'Substantial' (wrong sequence) : extra_errors > minor_threshold
+    """
+
+    df = df.copy()
+
+    if "error_category" not in df.columns or "error_type" not in df.columns:
+
+        def classify_error(row):
+            if row["correct"]:
+                return "", ""
+            if row["gt_seq"] == row["pred_seq"]:
+                return "Disambiguation", ""
+            if row["pred_len"] < row["gt_len"]:
+                return "Sequence", "Truncation"
+            if row["pred_len"] > row["gt_len"]:
+                return "Sequence", "Over-generation"
+            return "Sequence", "Substitution"
+
+        df[["error_category", "error_type"]] = df.apply(
+            lambda row: pd.Series(classify_error(row)),
+            axis=1
+        )
+
+    total_samples = len(df)
+    total_errors = int((df["correct"] == 0).sum())
+
+    over = df[df["error_type"] == "Over-generation"].copy()
+
+    if len(over) == 0:
+        print("No over-generation errors found.")
+        return
+
+    over["excess_len"] = over["pred_len"] - over["gt_len"]
+    over["extra_errors"] = over["edit_distance"] - over["excess_len"]
+
+    minor = over[over["extra_errors"] <= minor_threshold].copy()
+    substantial = over[over["extra_errors"] > minor_threshold].copy()
+
+    # -------------------------------------------------------------
+    # Summary
+    # -------------------------------------------------------------
+
+    pct_over_of_errors = 100 * len(over) / total_errors if total_errors > 0 else 0
+    pct_minor_of_errors = 100 * len(minor) / total_errors if total_errors > 0 else 0
+    pct_substantial_of_errors = 100 * len(substantial) / total_errors if total_errors > 0 else 0
+
+    pct_over_of_dataset = 100 * len(over) / total_samples if total_samples > 0 else 0
+    pct_minor_of_dataset = 100 * len(minor) / total_samples if total_samples > 0 else 0
+    pct_substantial_of_dataset = 100 * len(substantial) / total_samples if total_samples > 0 else 0
+
+    print(f"Total samples                        : {total_samples}")
+    print(f"Total errors                         : {total_errors}")
+    print(f"Over-generation errors                : {len(over)} "
+          f"({pct_over_of_errors:.1f}% of total errors, "
+          f"{pct_over_of_dataset:.1f}% of dataset)")
+    print(f"  - Minor (visual detail)             : {len(minor)} "
+          f"({100 * len(minor) / len(over):.1f}% of over-generation errors, "
+          f"{pct_minor_of_errors:.1f}% of total errors, "
+          f"{pct_minor_of_dataset:.1f}% of dataset)")
+    print(f"  - Substantial (wrong sequence)       : {len(substantial)} "
+          f"({100 * len(substantial) / len(over):.1f}% of over-generation errors, "
+          f"{pct_substantial_of_errors:.1f}% of total errors, "
+          f"{pct_substantial_of_dataset:.1f}% of dataset)")
+
+    if len(minor) > 0:
+        print(f"  Minor - mean extra_errors            : {minor.extra_errors.mean():.4f}")
+    if len(substantial) > 0:
+        print(f"  Substantial - mean extra_errors       : {substantial.extra_errors.mean():.4f}")
+
+    minor.to_csv(os.path.join(out_dir, "overgen_minor_visual_detail.csv"), index=False)
+    substantial.to_csv(os.path.join(out_dir, "overgen_substantial_sequence_errors.csv"), index=False)
+
+    with open(os.path.join(out_dir, "overgen_summary.txt"), "w", encoding="utf8") as f:
+        f.write(f"Total samples: {total_samples}\n")
+        f.write(f"Total errors: {total_errors}\n")
+        f.write(f"Over-generation errors: {len(over)} "
+                f"({pct_over_of_errors:.2f}% of total errors, "
+                f"{pct_over_of_dataset:.2f}% of dataset)\n")
+        f.write(f"Minor (visual detail): {len(minor)} "
+                f"({100 * len(minor) / len(over):.2f}% of over-generation errors, "
+                f"{pct_minor_of_errors:.2f}% of total errors, "
+                f"{pct_minor_of_dataset:.2f}% of dataset)\n")
+        f.write(f"Substantial (wrong sequence): {len(substantial)} "
+                f"({100 * len(substantial) / len(over):.2f}% of over-generation errors, "
+                f"{pct_substantial_of_errors:.2f}% of total errors, "
+                f"{pct_substantial_of_dataset:.2f}% of dataset)\n")
+
+    # -------------------------------------------------------------
+    # Chart 1: distribution of extra_errors
+    # -------------------------------------------------------------
+
+    plt.figure(figsize=(8, 4))
+    over["extra_errors"].value_counts().sort_index().plot.bar()
+    plt.axvline(minor_threshold + 0.5, color="red", linestyle="--", label="Minor/Substantial threshold")
+    plt.xlabel("extra_errors (edit_distance - excess_len)")
+    plt.ylabel("Number of samples")
+    plt.title("Content errors beyond the length difference")
+    plt.legend()
+    plt.tight_layout()
+    plt.savefig(os.path.join(out_dir, "overgen_extra_errors_distribution.png"))
+    plt.close()
+
+    # -------------------------------------------------------------
+    # Chart 2: Minor vs Substantial proportion
+    # -------------------------------------------------------------
+
+    counts = pd.Series({
+        "Minor (visual detail)": len(minor),
+        "Substantial (wrong sequence)": len(substantial)
+    })
+
+    plt.figure(figsize=(6, 5))
+    bars = plt.bar(counts.index, counts.values, color=["#59a14f", "#e15759"])
+    for bar, v in zip(bars, counts.values):
+        plt.text(bar.get_x() + bar.get_width() / 2, v,
+                  f"{100 * v / counts.sum():.1f}%", ha="center", va="bottom")
+    plt.ylabel("Number of errors")
+    plt.title("Over-generation: visual detail vs wrong sequence")
+    plt.tight_layout()
+    plt.savefig(os.path.join(out_dir, "overgen_minor_vs_substantial.png"))
+    plt.close()
+
+    return minor, substantial
+
+
+analyze_overgeneration_errors(df)
+
+def analyze_truncation_errors(df, out_dir=OUT_DIR, minor_threshold=1):
+    """
+    Analyzes 'Truncation' errors (pred_len < gt_len), splitting them
+    based on how much the edit distance exceeds the pure length deficit
+    (deficit_len).
+
+    Since edit_distance >= deficit_len always (at least deficit_len
+    operations are needed just to match lengths), the quantity
+
+        extra_errors = edit_distance - deficit_len
+
+    measures how many "real" content errors exist, regardless of where the
+    missing/wrong tokens occur in the sequence (thanks to Levenshtein's
+    optimal alignment, a wrong token in the middle of the sequence weighs
+    the same as one at the end).
+
+    - 'Minor' (visual detail)        : extra_errors <= minor_threshold
+      (the predicted tokens are a correct subsequence of the GT, just
+      missing some strokes, e.g. one stroke dropped somewhere)
+    - 'Substantial' (wrong sequence) : extra_errors > minor_threshold
+    """
+
+    df = df.copy()
+
+    if "error_category" not in df.columns or "error_type" not in df.columns:
+
+        def classify_error(row):
+            if row["correct"]:
+                return "", ""
+            if row["gt_seq"] == row["pred_seq"]:
+                return "Disambiguation", ""
+            if row["pred_len"] < row["gt_len"]:
+                return "Sequence", "Truncation"
+            if row["pred_len"] > row["gt_len"]:
+                return "Sequence", "Over-generation"
+            return "Sequence", "Substitution"
+
+        df[["error_category", "error_type"]] = df.apply(
+            lambda row: pd.Series(classify_error(row)),
+            axis=1
+        )
+
+    total_samples = len(df)
+    total_errors = int((df["correct"] == 0).sum())
+
+    trunc = df[df["error_type"] == "Truncation"].copy()
+
+    if len(trunc) == 0:
+        print("No truncation errors found.")
+        return
+
+    trunc["deficit_len"] = trunc["gt_len"] - trunc["pred_len"]
+    trunc["extra_errors"] = trunc["edit_distance"] - trunc["deficit_len"]
+
+    minor = trunc[trunc["extra_errors"] <= minor_threshold].copy()
+    substantial = trunc[trunc["extra_errors"] > minor_threshold].copy()
+
+    # -------------------------------------------------------------
+    # Summary
+    # -------------------------------------------------------------
+
+    pct_trunc_of_errors = 100 * len(trunc) / total_errors if total_errors > 0 else 0
+    pct_minor_of_errors = 100 * len(minor) / total_errors if total_errors > 0 else 0
+    pct_substantial_of_errors = 100 * len(substantial) / total_errors if total_errors > 0 else 0
+
+    pct_trunc_of_dataset = 100 * len(trunc) / total_samples if total_samples > 0 else 0
+    pct_minor_of_dataset = 100 * len(minor) / total_samples if total_samples > 0 else 0
+    pct_substantial_of_dataset = 100 * len(substantial) / total_samples if total_samples > 0 else 0
+
+    print(f"Total samples                        : {total_samples}")
+    print(f"Total errors                         : {total_errors}")
+    print(f"Truncation errors                     : {len(trunc)} "
+          f"({pct_trunc_of_errors:.1f}% of total errors, "
+          f"{pct_trunc_of_dataset:.1f}% of dataset)")
+    print(f"  - Minor (visual detail)             : {len(minor)} "
+          f"({100 * len(minor) / len(trunc):.1f}% of truncation errors, "
+          f"{pct_minor_of_errors:.1f}% of total errors, "
+          f"{pct_minor_of_dataset:.1f}% of dataset)")
+    print(f"  - Substantial (wrong sequence)       : {len(substantial)} "
+          f"({100 * len(substantial) / len(trunc):.1f}% of truncation errors, "
+          f"{pct_substantial_of_errors:.1f}% of total errors, "
+          f"{pct_substantial_of_dataset:.1f}% of dataset)")
+
+    if len(minor) > 0:
+        print(f"  Minor - mean extra_errors            : {minor.extra_errors.mean():.4f}")
+    if len(substantial) > 0:
+        print(f"  Substantial - mean extra_errors       : {substantial.extra_errors.mean():.4f}")
+
+    minor.to_csv(os.path.join(out_dir, "truncation_minor_visual_detail.csv"), index=False)
+    substantial.to_csv(os.path.join(out_dir, "truncation_substantial_sequence_errors.csv"), index=False)
+
+    with open(os.path.join(out_dir, "truncation_summary.txt"), "w", encoding="utf8") as f:
+        f.write(f"Total samples: {total_samples}\n")
+        f.write(f"Total errors: {total_errors}\n")
+        f.write(f"Truncation errors: {len(trunc)} "
+                f"({pct_trunc_of_errors:.2f}% of total errors, "
+                f"{pct_trunc_of_dataset:.2f}% of dataset)\n")
+        f.write(f"Minor (visual detail): {len(minor)} "
+                f"({100 * len(minor) / len(trunc):.2f}% of truncation errors, "
+                f"{pct_minor_of_errors:.2f}% of total errors, "
+                f"{pct_minor_of_dataset:.2f}% of dataset)\n")
+        f.write(f"Substantial (wrong sequence): {len(substantial)} "
+                f"({100 * len(substantial) / len(trunc):.2f}% of truncation errors, "
+                f"{pct_substantial_of_errors:.2f}% of total errors, "
+                f"{pct_substantial_of_dataset:.2f}% of dataset)\n")
+
+    # -------------------------------------------------------------
+    # Chart 1: distribution of extra_errors
+    # -------------------------------------------------------------
+
+    plt.figure(figsize=(8, 4))
+    trunc["extra_errors"].value_counts().sort_index().plot.bar()
+    plt.axvline(minor_threshold + 0.5, color="red", linestyle="--", label="Minor/Substantial threshold")
+    plt.xlabel("extra_errors (edit_distance - deficit_len)")
+    plt.ylabel("Number of samples")
+    plt.title("Content errors beyond the length deficit")
+    plt.legend()
+    plt.tight_layout()
+    plt.savefig(os.path.join(out_dir, "truncation_extra_errors_distribution.png"))
+    plt.close()
+
+    # -------------------------------------------------------------
+    # Chart 2: Minor vs Substantial proportion
+    # -------------------------------------------------------------
+
+    counts = pd.Series({
+        "Minor (visual detail)": len(minor),
+        "Substantial (wrong sequence)": len(substantial)
+    })
+
+    plt.figure(figsize=(6, 5))
+    bars = plt.bar(counts.index, counts.values, color=["#59a14f", "#e15759"])
+    for bar, v in zip(bars, counts.values):
+        plt.text(bar.get_x() + bar.get_width() / 2, v,
+                  f"{100 * v / counts.sum():.1f}%", ha="center", va="bottom")
+    plt.ylabel("Number of errors")
+    plt.title("Truncation: visual detail vs wrong sequence")
+    plt.tight_layout()
+    plt.savefig(os.path.join(out_dir, "truncation_minor_vs_substantial.png"))
+    plt.close()
+
+    return minor, substantial
+
+analyze_truncation_errors(df)
 
 # ---------------------------------------------------------
 # 12 Summary
