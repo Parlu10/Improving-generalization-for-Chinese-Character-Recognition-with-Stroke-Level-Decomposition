@@ -1,5 +1,4 @@
 import os
-from collections import Counter
 
 import pandas as pd
 import matplotlib.pyplot as plt

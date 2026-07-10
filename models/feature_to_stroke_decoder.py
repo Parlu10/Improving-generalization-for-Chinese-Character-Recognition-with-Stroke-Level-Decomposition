@@ -119,6 +119,7 @@ class FeatureToStrokeDecoder(nn.Module):
         self.embedding = nn.Embedding(vocab_size, d_model)
         self.positional_encoding = PositionalEncoding(d_model, max_len)
         self.memory_positional_encoding = PositionalEncoding2D(d_model=d_model, height=16, width=16)
+        self.dropout = nn.Dropout(0.1)
         decoder_layer = nn.TransformerDecoderLayer(
             d_model=d_model,
             nhead=num_heads,
@@ -145,6 +146,7 @@ class FeatureToStrokeDecoder(nn.Module):
         memory = feature2sequence(features)
         x = self.embedding(tgt)
         x = self.positional_encoding(x)
+        x = self.dropout(x)
         output = self.decoder(
             tgt=x,
             memory=memory,

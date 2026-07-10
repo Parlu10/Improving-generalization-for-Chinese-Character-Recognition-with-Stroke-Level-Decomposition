@@ -362,7 +362,7 @@ def main():
     print(f"Rectified Accuracy           : {rectified_acc:.4f}")
     print(f"Character Accuracy           : {char_acc:.4f}")
     print(f"Correct Prefix Tokens        : {prefix_token_acc:.4f}")
-    print(f"Number of maxlen hits        : {maxlen_hits / total }%")
+    #print(f"Number of maxlen hits        : {maxlen_hits / total }%")
     print(f"Average length of gt         : {np.mean(gt_lengths)}")
     print(f"Average length of predictions: {np.mean(pred_lengths)}")
     print(f"Mean Edit Distance           : {mean_edit_distance:.4f}")
