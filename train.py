@@ -83,7 +83,7 @@ def train():
 
     train_loader = DataLoader(
         train_dataset,
-        batch_size=64,
+        batch_size=cfg_model.training.batch_size,
         shuffle=True,
         collate_fn=collate_fn,
         **cuda_kwargs
@@ -91,7 +91,7 @@ def train():
 
     val_loader = DataLoader(
         val_dataset,
-        batch_size=64,
+        batch_size=cfg_model.training.batch_size,
         shuffle=False,
         collate_fn=collate_fn,
         **cuda_kwargs
@@ -106,16 +106,16 @@ def train():
     for key, value in decoder_kwargs.items():
         print(f"{key:20s}: {value}")
 
-    criterion = nn.CrossEntropyLoss(ignore_index=PAD, label_smoothing=0.1)
+    criterion = nn.CrossEntropyLoss(ignore_index=PAD, label_smoothing=cfg_model.training.label_smoothing)
 
-    PEAK_LR = 3e-4
-    WARMUP_STEPS = 2000  # ~ pochi punti percentuali della prima epoca (13638 step/epoca)
+    PEAK_LR = cfg_model.optimizer.peak_lr
+    WARMUP_STEPS = cfg_model.optimizer.warmup_steps
  
     optimizer = optim.AdamW(
         list(encoder.parameters()) +
         list(decoder.parameters()),
         lr=PEAK_LR,
-        weight_decay=0.01
+        weight_decay=cfg_model.optimizer.weight_decay
     )
 
     def lr_lambda(step):
@@ -130,7 +130,7 @@ def train():
     experiment_name = f"experiment{experiment_num}"
     writer = SummaryWriter(log_dir=f"runs/{experiment_name}")
 
-    num_epochs = 1
+    num_epochs = cfg_model.training.num_epochs
     best_val = float("inf")
     global_step = 0
 
@@ -207,7 +207,7 @@ def train():
 
                 val_loss += loss.item()
 
-                pred_sequences = decoder.generate(features, max_len=25)
+                pred_sequences = decoder.generate(features, max_len=cfg_model.decoder.max_len)
 
                 for i in range(len(pred_sequences)):
                     pred_seq = pred_sequences[i]

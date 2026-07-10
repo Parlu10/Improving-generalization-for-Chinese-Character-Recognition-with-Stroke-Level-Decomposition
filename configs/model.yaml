@@ -5,3 +5,13 @@ decoder:
   dim_feedforward: 2048
   max_len: 25
   dropout: 0.2
+
+training:
+  num_epochs: 1
+  batch_size: 64
+  label_smoothing: 0.1
+
+optimizer:
+  peak_lr: 0.0003
+  warmup_steps: 2000
+  weight_decay: 0.01
