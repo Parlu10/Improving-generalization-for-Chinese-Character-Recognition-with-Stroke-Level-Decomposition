@@ -22,11 +22,7 @@ from utils.load_config import load_config
 from utils.split import load_or_create_split
 from torch.utils.tensorboard import SummaryWriter
 from utils.collate import collate_fn
-
-PAD = 0
-EOS = 6
-SOS = 7
-VOCAB_SIZE = 8
+from utils.constants import PAD, EOS, SOS, VOCAB_SIZE
 
 def build_decoder_sequences(strokes):
 
@@ -134,7 +130,7 @@ def train():
     experiment_name = f"experiment{experiment_num}"
     writer = SummaryWriter(log_dir=f"runs/{experiment_name}")
 
-    num_epochs = 5
+    num_epochs = 1
     best_val = float("inf")
     global_step = 0
 

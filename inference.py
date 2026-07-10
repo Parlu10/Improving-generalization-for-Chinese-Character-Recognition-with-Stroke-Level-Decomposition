@@ -29,14 +29,10 @@ from utils.results_logger import (
     save_length_stats,
     save_predictions
 )
+from utils.constants import PAD, EOS, SOS, VOCAB_SIZE, STROKE_NAMES
 import argparse
 
 #NOTE: this file can be executed after train.py and generate_support_samples
-
-PAD = 0
-EOS = 6
-SOS = 7
-VOCAB_SIZE = 8
 
 def load_model(device, cfg_model, checkpoint_path="stroke_model.pt"):
 
@@ -173,7 +169,7 @@ def main():
         "16+":   {"correct": 0, "total": 0},
     }
 
-    confusion = np.zeros((7, 7), dtype=np.int64)
+    confusion = np.zeros((VOCAB_SIZE, VOCAB_SIZE), dtype=np.int64)
 
     prediction_rows = []
 
@@ -368,15 +364,7 @@ def main():
     print(f"Mean Edit Distance           : {mean_edit_distance:.4f}")
     print(f"Prefix Accuracy              : {prefix_acc:.4f}")
 
-    token_names = {
-        0: "PAD",
-        1: "HOR",
-        2: "VER",
-        3: "LEFT",
-        4: "RIGHT",
-        5: "TURN",
-        6: "EOS"
-    }
+    token_names = STROKE_NAMES
 
     print("\n===== STROKE CONFUSION MATRIX =====")
     print("rows = GT, cols = PRED\n")

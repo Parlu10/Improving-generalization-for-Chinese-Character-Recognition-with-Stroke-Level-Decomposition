@@ -3,6 +3,7 @@ import os
 import numpy as np
 from datetime import datetime
 import pandas as pd
+from utils.constants import STROKE_NAMES
 
 
 def save_inference_summary(
@@ -104,15 +105,7 @@ def save_length_stats(
 
 def save_confusion_matrix(confusion, output_file="stroke_confusion_matrix.csv", normalize=False):
 
-    token_names = [
-        "PAD",
-        "HOR",
-        "VER",
-        "LEFT",
-        "RIGHT",
-        "TURN",
-        "EOS"
-    ]
+    token_names = [STROKE_NAMES[k] for k in sorted(STROKE_NAMES)]
 
     matrix = confusion.astype(float).copy()
 

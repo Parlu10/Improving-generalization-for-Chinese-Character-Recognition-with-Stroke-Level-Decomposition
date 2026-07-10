@@ -2,10 +2,7 @@ import math
 import torch
 import torch.nn as nn
 
-PAD = 0
-EOS = 6
-SOS = 7
-VOCAB_SIZE = 8
+from utils.constants import PAD, EOS, SOS, VOCAB_SIZE
 
 class PositionalEncoding(nn.Module):
 
@@ -106,7 +103,7 @@ def generate_square_subsequent_mask(size):
 class FeatureToStrokeDecoder(nn.Module):
     def __init__(
         self,
-        vocab_size=8,      # PAD + 5 strokes + EOS + SOS
+        vocab_size=VOCAB_SIZE,
         d_model=512,
         num_heads=4,
         num_layers=1,

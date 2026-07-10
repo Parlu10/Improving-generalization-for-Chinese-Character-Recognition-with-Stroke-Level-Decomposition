@@ -1,6 +1,6 @@
 from rapidfuzz.distance import Levenshtein
 
-PAD=0
+from utils.constants import PAD
 
 def sequence_accuracy(logits, target, pad_idx=PAD):
     pred = logits.argmax(dim=-1)
