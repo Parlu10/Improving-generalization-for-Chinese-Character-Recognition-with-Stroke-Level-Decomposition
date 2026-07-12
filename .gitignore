@@ -211,6 +211,8 @@ runs
 PrintedCZS
 samples_data.pkl
 printed_samples.pkl
-results
-analysis_results
+results/*
+!results/.gitkeep
+analysis_results/*
+!analysis_results/.gitkeep
 *.pt
