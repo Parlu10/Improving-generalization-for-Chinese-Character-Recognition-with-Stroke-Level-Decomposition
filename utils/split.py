@@ -60,7 +60,7 @@ def split_by_class(samples, train_ratio=0.7, val_ratio=0.15, seed=42):
 def load_or_create_split(samples, split_path, train_ratio=0.7, val_ratio=0.15, seed=42):
 
     if os.path.exists(split_path):
-        split = torch.load(split_path)
+        split = torch.load(split_path, weights_only=True)
 
         train_chars = set(split["train_chars"])
         val_chars = set(split["val_chars"])
@@ -92,7 +92,7 @@ def load_split(split_path):
             f"Split file non trovato: {split_path}. "
             "Esegui prima il training per generarlo."
         )
-    split = torch.load(split_path)
+    split = torch.load(split_path, weights_only=True)
 
     train_chars = set(split["train_chars"])
     val_chars = set(split["val_chars"])

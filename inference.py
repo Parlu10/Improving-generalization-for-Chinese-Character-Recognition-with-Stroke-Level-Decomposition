@@ -40,7 +40,7 @@ def load_model(device, cfg_model, checkpoint_path="stroke_model.pt"):
     decoder_kwargs=vars(cfg_model.decoder)
     decoder = FeatureToStrokeDecoder(**decoder_kwargs).to(device)
 
-    checkpoint = torch.load(checkpoint_path, map_location=device)
+    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
 
     encoder.load_state_dict(checkpoint["encoder"])
     decoder.load_state_dict(checkpoint["decoder"])
@@ -181,7 +181,7 @@ def main():
 
             features = encoder(images)
 
-            pred_sequences = decoder.generate(features)
+            pred_sequences = decoder.generate(features, max_len=cfg_model.decoder.max_len)
 
             features = features.mean(dim=[2,3])
             features = F.normalize(features, dim=-1)
@@ -259,6 +259,7 @@ def main():
 
                 else:
                     final_char = chars[0]
+                    scores = torch.ones(len(chars))
 
                 if final_char == true_char:
                     char_correct += 1
@@ -268,7 +269,7 @@ def main():
                     if final_char == true_char:
                         amb_correct += 1
 
-                if len(pred) == 25:
+                if len(pred) == cfg_model.decoder.max_len:
                     maxlen_hits += 1
 
                 pred_lengths.append(len(pred))

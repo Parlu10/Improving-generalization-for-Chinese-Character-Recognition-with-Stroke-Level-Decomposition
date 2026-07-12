@@ -42,7 +42,7 @@ def load_encoder(device, checkpoint_path):
 
     encoder = Image2FeatureEncoder().to(device)
 
-    checkpoint = torch.load(checkpoint_path, map_location=device)
+    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
 
     encoder.load_state_dict(checkpoint["encoder"])
     encoder.eval()

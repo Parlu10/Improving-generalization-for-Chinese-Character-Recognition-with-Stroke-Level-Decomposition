@@ -58,7 +58,7 @@ def main():
     model = ZeroShotBaseline(d=cfg.embedding_dim).to(device)
 
     # se hai salvato il modello:
-    model.load_state_dict(torch.load(cfg.saved_model, map_location=device))
+    model.load_state_dict(torch.load(cfg.saved_model, map_location=device, weights_only=True))
 
     model.eval()
 

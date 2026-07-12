@@ -6,7 +6,7 @@ from utils.constants import PAD, EOS, SOS, VOCAB_SIZE
 
 class PositionalEncoding(nn.Module):
 
-    def __init__(self, d_model, max_len=25):
+    def __init__(self, d_model, max_len):
         super().__init__()
 
         pe = torch.zeros(max_len, d_model)
@@ -103,12 +103,12 @@ def generate_square_subsequent_mask(size):
 class FeatureToStrokeDecoder(nn.Module):
     def __init__(
         self,
+        max_len,
         vocab_size=VOCAB_SIZE,
         d_model=512,
         num_heads=4,
         num_layers=1,
         dim_feedforward=2048,
-        max_len=25,
         dropout=0.2
     ):
         super().__init__()
@@ -153,7 +153,7 @@ class FeatureToStrokeDecoder(nn.Module):
         return logits
     
     @torch.no_grad()
-    def generate(self, features, max_len=25):
+    def generate(self, features, max_len):
         device = features.device
         B = features.size(0)
         # inizializza tutte le sequenze con SOS

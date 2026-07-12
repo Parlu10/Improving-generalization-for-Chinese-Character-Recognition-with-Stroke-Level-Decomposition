@@ -4,7 +4,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 
-CSV_FILE = "results/predictions20260709_143950.csv"
+CSV_FILE = "results/predictions20260710_170929.csv"
 OUT_DIR = "analysis_results"
 
 os.makedirs(OUT_DIR, exist_ok=True)
@@ -1125,6 +1125,295 @@ def analyze_truncation_errors(df, out_dir=OUT_DIR, minor_threshold=1):
     return minor, substantial
 
 analyze_truncation_errors(df)
+
+def analyze_substitution_errors(df, out_dir=OUT_DIR, minor_threshold=1):
+    """
+    Analyzes 'Substitution' errors (pred_len == gt_len, but the sequences
+    differ), splitting them based on the edit distance itself.
+
+    Since pred_len == gt_len, there is no length difference to account for
+    (excess_len = deficit_len = 0), so the edit distance directly measures
+    how many stroke substitutions are needed to turn the prediction into
+    the ground truth, regardless of where they occur in the sequence
+    (thanks to Levenshtein's optimal alignment).
+
+    - 'Minor' (visual detail)        : edit_distance <= minor_threshold
+      (e.g. a single wrong stroke somewhere in the sequence)
+    - 'Substantial' (wrong sequence) : edit_distance > minor_threshold
+    """
+
+    df = df.copy()
+
+    if "error_category" not in df.columns or "error_type" not in df.columns:
+
+        def classify_error(row):
+            if row["correct"]:
+                return "", ""
+            if row["gt_seq"] == row["pred_seq"]:
+                return "Disambiguation", ""
+            if row["pred_len"] < row["gt_len"]:
+                return "Sequence", "Truncation"
+            if row["pred_len"] > row["gt_len"]:
+                return "Sequence", "Over-generation"
+            return "Sequence", "Substitution"
+
+        df[["error_category", "error_type"]] = df.apply(
+            lambda row: pd.Series(classify_error(row)),
+            axis=1
+        )
+
+    total_samples = len(df)
+    total_errors = int((df["correct"] == 0).sum())
+
+    sub = df[df["error_type"] == "Substitution"].copy()
+
+    if len(sub) == 0:
+        print("No substitution errors found.")
+        return
+
+    # No length difference by definition, so extra_errors == edit_distance
+    sub["extra_errors"] = sub["edit_distance"]
+
+    minor = sub[sub["extra_errors"] <= minor_threshold].copy()
+    substantial = sub[sub["extra_errors"] > minor_threshold].copy()
+
+    # -------------------------------------------------------------
+    # Summary
+    # -------------------------------------------------------------
+
+    pct_sub_of_errors = 100 * len(sub) / total_errors if total_errors > 0 else 0
+    pct_minor_of_errors = 100 * len(minor) / total_errors if total_errors > 0 else 0
+    pct_substantial_of_errors = 100 * len(substantial) / total_errors if total_errors > 0 else 0
+
+    pct_sub_of_dataset = 100 * len(sub) / total_samples if total_samples > 0 else 0
+    pct_minor_of_dataset = 100 * len(minor) / total_samples if total_samples > 0 else 0
+    pct_substantial_of_dataset = 100 * len(substantial) / total_samples if total_samples > 0 else 0
+
+    print(f"Total samples                        : {total_samples}")
+    print(f"Total errors                         : {total_errors}")
+    print(f"Substitution errors                   : {len(sub)} "
+          f"({pct_sub_of_errors:.1f}% of total errors, "
+          f"{pct_sub_of_dataset:.1f}% of dataset)")
+    print(f"  - Minor (visual detail)             : {len(minor)} "
+          f"({100 * len(minor) / len(sub):.1f}% of substitution errors, "
+          f"{pct_minor_of_errors:.1f}% of total errors, "
+          f"{pct_minor_of_dataset:.1f}% of dataset)")
+    print(f"  - Substantial (wrong sequence)       : {len(substantial)} "
+          f"({100 * len(substantial) / len(sub):.1f}% of substitution errors, "
+          f"{pct_substantial_of_errors:.1f}% of total errors, "
+          f"{pct_substantial_of_dataset:.1f}% of dataset)")
+
+    if len(minor) > 0:
+        print(f"  Minor - mean extra_errors            : {minor.extra_errors.mean():.4f}")
+    if len(substantial) > 0:
+        print(f"  Substantial - mean extra_errors       : {substantial.extra_errors.mean():.4f}")
+
+    minor.to_csv(os.path.join(out_dir, "substitution_minor_visual_detail.csv"), index=False)
+    substantial.to_csv(os.path.join(out_dir, "substitution_substantial_sequence_errors.csv"), index=False)
+
+    with open(os.path.join(out_dir, "substitution_summary.txt"), "w", encoding="utf8") as f:
+        f.write(f"Total samples: {total_samples}\n")
+        f.write(f"Total errors: {total_errors}\n")
+        f.write(f"Substitution errors: {len(sub)} "
+                f"({pct_sub_of_errors:.2f}% of total errors, "
+                f"{pct_sub_of_dataset:.2f}% of dataset)\n")
+        f.write(f"Minor (visual detail): {len(minor)} "
+                f"({100 * len(minor) / len(sub):.2f}% of substitution errors, "
+                f"{pct_minor_of_errors:.2f}% of total errors, "
+                f"{pct_minor_of_dataset:.2f}% of dataset)\n")
+        f.write(f"Substantial (wrong sequence): {len(substantial)} "
+                f"({100 * len(substantial) / len(sub):.2f}% of substitution errors, "
+                f"{pct_substantial_of_errors:.2f}% of total errors, "
+                f"{pct_substantial_of_dataset:.2f}% of dataset)\n")
+
+    # -------------------------------------------------------------
+    # Chart 1: distribution of extra_errors
+    # -------------------------------------------------------------
+
+    plt.figure(figsize=(8, 4))
+    sub["extra_errors"].value_counts().sort_index().plot.bar()
+    plt.axvline(minor_threshold + 0.5, color="red", linestyle="--", label="Minor/Substantial threshold")
+    plt.xlabel("extra_errors (edit_distance)")
+    plt.ylabel("Number of samples")
+    plt.title("Content errors in same-length predictions")
+    plt.legend()
+    plt.tight_layout()
+    plt.savefig(os.path.join(out_dir, "substitution_extra_errors_distribution.png"))
+    plt.close()
+
+    # -------------------------------------------------------------
+    # Chart 2: Minor vs Substantial proportion
+    # -------------------------------------------------------------
+
+    counts = pd.Series({
+        "Minor (visual detail)": len(minor),
+        "Substantial (wrong sequence)": len(substantial)
+    })
+
+    plt.figure(figsize=(6, 5))
+    bars = plt.bar(counts.index, counts.values, color=["#59a14f", "#e15759"])
+    for bar, v in zip(bars, counts.values):
+        plt.text(bar.get_x() + bar.get_width() / 2, v,
+                  f"{100 * v / counts.sum():.1f}%", ha="center", va="bottom")
+    plt.ylabel("Number of errors")
+    plt.title("Substitution: visual detail vs wrong sequence")
+    plt.tight_layout()
+    plt.savefig(os.path.join(out_dir, "substitution_minor_vs_substantial.png"))
+    plt.close()
+
+    return minor, substantial
+
+
+analyze_substitution_errors(df)
+
+
+def analyze_error_summary(df, out_dir=OUT_DIR, minor_threshold=1):
+    """
+    Produces a full breakdown of the dataset into:
+
+    - Correct
+    - Disambiguation errors
+    - Truncation   -> Minor / Substantial
+    - Over-generation -> Minor / Substantial
+    - Substitution -> Minor / Substantial
+
+    For Truncation, Over-generation and Substitution, the Minor/Substantial
+    split follows the same logic used in the dedicated analysis functions:
+
+        extra_errors = edit_distance - length_difference
+
+    where length_difference is deficit_len (Truncation), excess_len
+    (Over-generation), or 0 (Substitution, since pred_len == gt_len).
+
+    - 'Minor'       : extra_errors <= minor_threshold
+    - 'Substantial' : extra_errors > minor_threshold
+
+    Produces a combined bar chart (counts + % of dataset) and CSV/TXT summaries.
+    """
+
+    df = df.copy()
+    total_samples = len(df)
+
+    def classify_detailed(row):
+
+        if row["correct"]:
+            return "Correct"
+
+        if row["gt_seq"] == row["pred_seq"]:
+            return "Disambiguation"
+
+        if row["pred_len"] < row["gt_len"]:
+            length_diff = row["gt_len"] - row["pred_len"]
+            base = "Truncation"
+        elif row["pred_len"] > row["gt_len"]:
+            length_diff = row["pred_len"] - row["gt_len"]
+            base = "Over-generation"
+        else:
+            length_diff = 0
+            base = "Substitution"
+
+        extra_errors = row["edit_distance"] - length_diff
+
+        sub_label = "Minor" if extra_errors <= minor_threshold else "Substantial"
+
+        return f"{base} - {sub_label}"
+
+    df["detailed_category"] = df.apply(classify_detailed, axis=1)
+
+    # -------------------------------------------------------------
+    # Ordered categories for consistent chart/table layout
+    # -------------------------------------------------------------
+
+    category_order = [
+        "Correct",
+        "Disambiguation",
+        "Truncation - Minor",
+        "Truncation - Substantial",
+        "Over-generation - Minor",
+        "Over-generation - Substantial",
+        "Substitution - Minor",
+        "Substitution - Substantial",
+    ]
+
+    counts = (
+        df["detailed_category"]
+        .value_counts()
+        .reindex(category_order, fill_value=0)
+    )
+
+    percentages = 100 * counts / total_samples if total_samples > 0 else counts * 0
+
+    summary_table = pd.DataFrame({
+        "category": category_order,
+        "count": counts.values,
+        "pct_of_dataset": percentages.values
+    })
+
+    summary_table.to_csv(
+        os.path.join(out_dir, "error_summary_breakdown.csv"),
+        index=False
+    )
+
+    # -------------------------------------------------------------
+    # Text summary
+    # -------------------------------------------------------------
+
+    with open(os.path.join(out_dir, "error_summary_breakdown.txt"), "w", encoding="utf8") as f:
+        f.write(f"Total samples: {total_samples}\n\n")
+        for cat, cnt, pct in zip(summary_table["category"], summary_table["count"], summary_table["pct_of_dataset"]):
+            f.write(f"{cat:35s}: {cnt:6d} ({pct:.2f}% of dataset)\n")
+
+    print(f"Total samples: {total_samples}\n")
+    for cat, cnt, pct in zip(summary_table["category"], summary_table["count"], summary_table["pct_of_dataset"]):
+        print(f"{cat:35s}: {cnt:6d} ({pct:.2f}% of dataset)")
+
+    # -------------------------------------------------------------
+    # Combined bar chart
+    # -------------------------------------------------------------
+
+    colors = {
+        "Correct": "#4e79a7",
+        "Disambiguation": "#f28e2b",
+        "Truncation - Minor": "#8cd17d",
+        "Truncation - Substantial": "#e15759",
+        "Over-generation - Minor": "#59a14f",
+        "Over-generation - Substantial": "#b60a1c",
+        "Substitution - Minor": "#a3d9a5",
+        "Substitution - Substantial": "#c0392b",
+    }
+
+    bar_colors = [colors[c] for c in category_order]
+
+    plt.figure(figsize=(12, 6))
+    bars = plt.bar(
+        summary_table["category"],
+        summary_table["count"],
+        color=bar_colors,
+        edgecolor="black"
+    )
+
+    for bar, pct in zip(bars, summary_table["pct_of_dataset"]):
+        plt.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height(),
+            f"{pct:.1f}%",
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            fontweight="bold"
+        )
+
+    plt.ylabel("Number of samples")
+    plt.title("Full breakdown: correct predictions vs error subcategories")
+    plt.xticks(rotation=30, ha="right")
+    plt.tight_layout()
+    plt.savefig(os.path.join(out_dir, "error_summary_breakdown.png"), dpi=300)
+    plt.close()
+
+    return summary_table
+
+
+analyze_error_summary(df)
 
 # ---------------------------------------------------------
 # 12 Summary
