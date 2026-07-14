@@ -68,14 +68,25 @@ def save_length_stats(
 
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    file_exists = os.path.isfile(f"results/{output_file}")
+    full_path = f"results/{output_file}"
+    file_exists = os.path.isfile(full_path)
 
-    with open(f"results/{output_file}", "a", newline="", encoding="utf-8") as f:
+    experiment = 1
+    if file_exists:
+        existing_timestamps = set()
+        with open(full_path, "r", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                existing_timestamps.add(row["timestamp"])
+        experiment = len(existing_timestamps)
+
+    with open(full_path, "a", newline="", encoding="utf-8") as f:
 
         writer = csv.writer(f)
 
         if not file_exists:
             writer.writerow([
+                "experiment",
                 "timestamp",
                 "bucket",
                 "accuracy",
@@ -95,6 +106,7 @@ def save_length_stats(
             )
 
             writer.writerow([
+                experiment,
                 timestamp,
                 bucket,
                 accuracy,
