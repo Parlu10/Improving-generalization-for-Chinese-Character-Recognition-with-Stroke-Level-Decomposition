@@ -2,9 +2,9 @@ import os
 
 import pandas as pd
 import matplotlib.pyplot as plt
+from rapidfuzz.distance import Levenshtein
 
-
-CSV_FILE = "results/predictions20260710_170929.csv"
+CSV_FILE = "results/predictions20260713_205943.csv"
 OUT_DIR = "analysis_results"
 
 os.makedirs(OUT_DIR, exist_ok=True)
@@ -14,33 +14,16 @@ os.makedirs(OUT_DIR, exist_ok=True)
 # Utility
 # ---------------------------------------------------------
 
-def edit_distance(a, b):
-    a = list(map(int, a.split()))
-    b = list(map(int, b.split()))
-
-    m = len(a)
-    n = len(b)
-
-    dp = [[0]*(n+1) for _ in range(m+1)]
-
-    for i in range(m+1):
-        dp[i][0] = i
-
-    for j in range(n+1):
-        dp[0][j] = j
-
-    for i in range(1, m+1):
-        ai = a[i-1]
-        for j in range(1, n+1):
-            cost = 0 if ai == b[j-1] else 1
-
-            dp[i][j] = min(
-                dp[i-1][j] + 1,
-                dp[i][j-1] + 1,
-                dp[i-1][j-1] + cost
-            )
-
-    return dp[m][n]
+def classify_error(row):
+    if row["correct"]:
+        return "", ""
+    if row["gt_seq"] == row["pred_seq"]:
+        return "Disambiguation", ""
+    if row["pred_len"] < row["gt_len"]:
+        return "Sequence", "Truncation"
+    if row["pred_len"] > row["gt_len"]:
+        return "Sequence", "Over-generation"
+    return "Sequence", "Substitution"
 
 
 # ---------------------------------------------------------
@@ -49,8 +32,6 @@ def edit_distance(a, b):
 
 df = pd.read_csv(CSV_FILE)
 
-print("Samples:", len(df))
-
 # ---------------------------------------------------------
 # Edit distance
 # ---------------------------------------------------------
@@ -58,7 +39,10 @@ print("Samples:", len(df))
 print("Computing edit distances...")
 
 df["edit_distance"] = [
-    edit_distance(gt, pred)
+    Levenshtein.distance(
+        list(map(int, gt.split())),
+        list(map(int, pred.split()))
+    )
     for gt, pred in zip(df.gt_seq, df.pred_seq)
 ]
 
@@ -101,13 +85,13 @@ plt.close()
 
 df["length_error"] = df.pred_len - df.gt_len
 
-length_stats = (
+length_error_stats = (
     df["length_error"]
       .value_counts()
       .sort_index()
 )
 
-length_stats.to_csv(
+length_error_stats.to_csv(
     os.path.join(
         OUT_DIR,
         "length_error_distribution.csv"
@@ -115,7 +99,7 @@ length_stats.to_csv(
 )
 
 plt.figure(figsize=(8,4))
-length_stats.plot.bar()
+length_error_stats.plot.bar()
 plt.xlabel("Prediction length - GT length")
 plt.ylabel("Samples")
 plt.tight_layout()
@@ -378,22 +362,6 @@ df[mask].to_csv(
 # 9b All misclassified samples
 # ---------------------------------------------------------
 
-errors = df[df["correct"] == 0].copy()
-
-errors.sort_values(
-    by=["candidate_count", "edit_distance"],
-    ascending=[False, False],
-    inplace=True
-)
-
-errors.to_csv(
-    os.path.join(
-        OUT_DIR,
-        "all_errors.csv"
-    ),
-    index=False
-)
-
 # ---------------------------------------------------------
 # 10 Distribution of sequence lengths
 # ---------------------------------------------------------
@@ -560,25 +528,6 @@ character_summary.to_csv(
 
 errors = df[df["correct"] == 0].copy()
 
-def classify_error(row):
-
-    # -----------------------------
-    # Disambiguation error
-    # -----------------------------
-    if row["gt_seq"] == row["pred_seq"]:
-        return "Disambiguation", ""
-
-    # -----------------------------
-    # Sequence error
-    # -----------------------------
-    if row["pred_len"] < row["gt_len"]:
-        return "Sequence", "Truncation"
-
-    if row["pred_len"] > row["gt_len"]:
-        return "Sequence", "Over-generation"
-
-    return "Sequence", "Substitution"
-
 
 errors[["error_category", "error_type"]] = (
     errors.apply(
@@ -679,13 +628,13 @@ plt.close()
 # Mean predicted length vs GT length
 # ---------------------------------------------------------
 
-length_stats = (
+pred_length_stats = (
     df.groupby("gt_len")["pred_len"]
       .agg(["mean", "std", "count"])
       .reset_index()
 )
 
-length_stats.rename(
+pred_length_stats.rename(
     columns={
         "mean": "mean_pred_len",
         "std": "std_pred_len"
@@ -693,7 +642,7 @@ length_stats.rename(
     inplace=True
 )
 
-length_stats.to_csv(
+pred_length_stats.to_csv(
     os.path.join(
         OUT_DIR,
         "prediction_length_statistics.csv"
@@ -705,8 +654,8 @@ plt.figure(figsize=(8,5))
 
 # comportamento ideale
 plt.plot(
-    length_stats["gt_len"],
-    length_stats["gt_len"],
+    pred_length_stats["gt_len"],
+    pred_length_stats["gt_len"],
     "--",
     color="black",
     label="Ideal"
@@ -714,8 +663,8 @@ plt.plot(
 
 # lunghezza media predetta
 plt.plot(
-    length_stats["gt_len"],
-    length_stats["mean_pred_len"],
+    pred_length_stats["gt_len"],
+    pred_length_stats["mean_pred_len"],
     marker="o",
     linewidth=2,
     label="Mean prediction length"
@@ -723,9 +672,9 @@ plt.plot(
 
 # deviazione standard
 plt.fill_between(
-    length_stats["gt_len"],
-    length_stats["mean_pred_len"] - length_stats["std_pred_len"],
-    length_stats["mean_pred_len"] + length_stats["std_pred_len"],
+    pred_length_stats["gt_len"],
+    pred_length_stats["mean_pred_len"] - pred_length_stats["std_pred_len"],
+    pred_length_stats["mean_pred_len"] + pred_length_stats["std_pred_len"],
     alpha=0.2,
     label="±1 std"
 )
@@ -861,17 +810,6 @@ def analyze_overgeneration_errors(df, out_dir=OUT_DIR, minor_threshold=1):
 
     if "error_category" not in df.columns or "error_type" not in df.columns:
 
-        def classify_error(row):
-            if row["correct"]:
-                return "", ""
-            if row["gt_seq"] == row["pred_seq"]:
-                return "Disambiguation", ""
-            if row["pred_len"] < row["gt_len"]:
-                return "Sequence", "Truncation"
-            if row["pred_len"] > row["gt_len"]:
-                return "Sequence", "Over-generation"
-            return "Sequence", "Substitution"
-
         df[["error_category", "error_type"]] = df.apply(
             lambda row: pd.Series(classify_error(row)),
             axis=1
@@ -903,25 +841,6 @@ def analyze_overgeneration_errors(df, out_dir=OUT_DIR, minor_threshold=1):
     pct_over_of_dataset = 100 * len(over) / total_samples if total_samples > 0 else 0
     pct_minor_of_dataset = 100 * len(minor) / total_samples if total_samples > 0 else 0
     pct_substantial_of_dataset = 100 * len(substantial) / total_samples if total_samples > 0 else 0
-
-    print(f"Total samples                        : {total_samples}")
-    print(f"Total errors                         : {total_errors}")
-    print(f"Over-generation errors                : {len(over)} "
-          f"({pct_over_of_errors:.1f}% of total errors, "
-          f"{pct_over_of_dataset:.1f}% of dataset)")
-    print(f"  - Minor (visual detail)             : {len(minor)} "
-          f"({100 * len(minor) / len(over):.1f}% of over-generation errors, "
-          f"{pct_minor_of_errors:.1f}% of total errors, "
-          f"{pct_minor_of_dataset:.1f}% of dataset)")
-    print(f"  - Substantial (wrong sequence)       : {len(substantial)} "
-          f"({100 * len(substantial) / len(over):.1f}% of over-generation errors, "
-          f"{pct_substantial_of_errors:.1f}% of total errors, "
-          f"{pct_substantial_of_dataset:.1f}% of dataset)")
-
-    if len(minor) > 0:
-        print(f"  Minor - mean extra_errors            : {minor.extra_errors.mean():.4f}")
-    if len(substantial) > 0:
-        print(f"  Substantial - mean extra_errors       : {substantial.extra_errors.mean():.4f}")
 
     minor.to_csv(os.path.join(out_dir, "overgen_minor_visual_detail.csv"), index=False)
     substantial.to_csv(os.path.join(out_dir, "overgen_substantial_sequence_errors.csv"), index=False)
@@ -1007,17 +926,6 @@ def analyze_truncation_errors(df, out_dir=OUT_DIR, minor_threshold=1):
 
     if "error_category" not in df.columns or "error_type" not in df.columns:
 
-        def classify_error(row):
-            if row["correct"]:
-                return "", ""
-            if row["gt_seq"] == row["pred_seq"]:
-                return "Disambiguation", ""
-            if row["pred_len"] < row["gt_len"]:
-                return "Sequence", "Truncation"
-            if row["pred_len"] > row["gt_len"]:
-                return "Sequence", "Over-generation"
-            return "Sequence", "Substitution"
-
         df[["error_category", "error_type"]] = df.apply(
             lambda row: pd.Series(classify_error(row)),
             axis=1
@@ -1049,25 +957,6 @@ def analyze_truncation_errors(df, out_dir=OUT_DIR, minor_threshold=1):
     pct_trunc_of_dataset = 100 * len(trunc) / total_samples if total_samples > 0 else 0
     pct_minor_of_dataset = 100 * len(minor) / total_samples if total_samples > 0 else 0
     pct_substantial_of_dataset = 100 * len(substantial) / total_samples if total_samples > 0 else 0
-
-    print(f"Total samples                        : {total_samples}")
-    print(f"Total errors                         : {total_errors}")
-    print(f"Truncation errors                     : {len(trunc)} "
-          f"({pct_trunc_of_errors:.1f}% of total errors, "
-          f"{pct_trunc_of_dataset:.1f}% of dataset)")
-    print(f"  - Minor (visual detail)             : {len(minor)} "
-          f"({100 * len(minor) / len(trunc):.1f}% of truncation errors, "
-          f"{pct_minor_of_errors:.1f}% of total errors, "
-          f"{pct_minor_of_dataset:.1f}% of dataset)")
-    print(f"  - Substantial (wrong sequence)       : {len(substantial)} "
-          f"({100 * len(substantial) / len(trunc):.1f}% of truncation errors, "
-          f"{pct_substantial_of_errors:.1f}% of total errors, "
-          f"{pct_substantial_of_dataset:.1f}% of dataset)")
-
-    if len(minor) > 0:
-        print(f"  Minor - mean extra_errors            : {minor.extra_errors.mean():.4f}")
-    if len(substantial) > 0:
-        print(f"  Substantial - mean extra_errors       : {substantial.extra_errors.mean():.4f}")
 
     minor.to_csv(os.path.join(out_dir, "truncation_minor_visual_detail.csv"), index=False)
     substantial.to_csv(os.path.join(out_dir, "truncation_substantial_sequence_errors.csv"), index=False)
@@ -1146,17 +1035,6 @@ def analyze_substitution_errors(df, out_dir=OUT_DIR, minor_threshold=1):
 
     if "error_category" not in df.columns or "error_type" not in df.columns:
 
-        def classify_error(row):
-            if row["correct"]:
-                return "", ""
-            if row["gt_seq"] == row["pred_seq"]:
-                return "Disambiguation", ""
-            if row["pred_len"] < row["gt_len"]:
-                return "Sequence", "Truncation"
-            if row["pred_len"] > row["gt_len"]:
-                return "Sequence", "Over-generation"
-            return "Sequence", "Substitution"
-
         df[["error_category", "error_type"]] = df.apply(
             lambda row: pd.Series(classify_error(row)),
             axis=1
@@ -1188,25 +1066,6 @@ def analyze_substitution_errors(df, out_dir=OUT_DIR, minor_threshold=1):
     pct_sub_of_dataset = 100 * len(sub) / total_samples if total_samples > 0 else 0
     pct_minor_of_dataset = 100 * len(minor) / total_samples if total_samples > 0 else 0
     pct_substantial_of_dataset = 100 * len(substantial) / total_samples if total_samples > 0 else 0
-
-    print(f"Total samples                        : {total_samples}")
-    print(f"Total errors                         : {total_errors}")
-    print(f"Substitution errors                   : {len(sub)} "
-          f"({pct_sub_of_errors:.1f}% of total errors, "
-          f"{pct_sub_of_dataset:.1f}% of dataset)")
-    print(f"  - Minor (visual detail)             : {len(minor)} "
-          f"({100 * len(minor) / len(sub):.1f}% of substitution errors, "
-          f"{pct_minor_of_errors:.1f}% of total errors, "
-          f"{pct_minor_of_dataset:.1f}% of dataset)")
-    print(f"  - Substantial (wrong sequence)       : {len(substantial)} "
-          f"({100 * len(substantial) / len(sub):.1f}% of substitution errors, "
-          f"{pct_substantial_of_errors:.1f}% of total errors, "
-          f"{pct_substantial_of_dataset:.1f}% of dataset)")
-
-    if len(minor) > 0:
-        print(f"  Minor - mean extra_errors            : {minor.extra_errors.mean():.4f}")
-    if len(substantial) > 0:
-        print(f"  Substantial - mean extra_errors       : {substantial.extra_errors.mean():.4f}")
 
     minor.to_csv(os.path.join(out_dir, "substitution_minor_visual_detail.csv"), index=False)
     substantial.to_csv(os.path.join(out_dir, "substitution_substantial_sequence_errors.csv"), index=False)
@@ -1362,10 +1221,6 @@ def analyze_error_summary(df, out_dir=OUT_DIR, minor_threshold=1):
         f.write(f"Total samples: {total_samples}\n\n")
         for cat, cnt, pct in zip(summary_table["category"], summary_table["count"], summary_table["pct_of_dataset"]):
             f.write(f"{cat:35s}: {cnt:6d} ({pct:.2f}% of dataset)\n")
-
-    print(f"Total samples: {total_samples}\n")
-    for cat, cnt, pct in zip(summary_table["category"], summary_table["count"], summary_table["pct_of_dataset"]):
-        print(f"{cat:35s}: {cnt:6d} ({pct:.2f}% of dataset)")
 
     # -------------------------------------------------------------
     # Combined bar chart
