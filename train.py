@@ -23,6 +23,7 @@ from utils.split import load_or_create_split
 from torch.utils.tensorboard import SummaryWriter
 from utils.collate import collate_fn
 from utils.constants import PAD, EOS, SOS, VOCAB_SIZE
+import argparse
 
 def build_decoder_sequences(strokes):
 
@@ -35,6 +36,11 @@ def build_decoder_sequences(strokes):
     return decoder_input, target
 
 def train():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--resume", type=str, default=None,
+                         help="Path al checkpoint da cui riprendere il training")
+    args = parser.parse_args()
+
     cfg_data = load_config("configs/data.yaml")
     cfg_model = load_config("configs/model.yaml")
 
@@ -72,7 +78,7 @@ def train():
         if s["tag_code"] in val_chars
     ]
 
-    train_transform = ResizeWithPadding.get_transform(augment=False)
+    train_transform = ResizeWithPadding.get_transform(augment=True)
     val_transform = ResizeWithPadding.get_transform(augment=False)
 
     train_dataset = StrokeDataset(train_samples, char2id, char2stroke, train_transform)
@@ -126,15 +132,31 @@ def train():
  
     scheduler = optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lr_lambda)
 
+    start_epoch = 0
+    best_val = float("inf")
+    global_step = 0
+
+    if args.resume:
+        checkpoint = torch.load(args.resume, map_location=device, weights_only=True)
+
+        encoder.load_state_dict(checkpoint["encoder"])
+        decoder.load_state_dict(checkpoint["decoder"])
+        optimizer.load_state_dict(checkpoint["optimizer"])
+        scheduler.load_state_dict(checkpoint["scheduler"])
+
+        start_epoch = checkpoint["epoch"]
+        best_val = checkpoint["best_val_cer"]
+        global_step = checkpoint.get("global_step", 0)
+
+        print(f"Resume da {args.resume} (epoch {start_epoch}, best CER: {best_val:.4f})")
+
     experiment_num = get_next_experiment_number()
     experiment_name = f"experiment{experiment_num}"
     writer = SummaryWriter(log_dir=f"runs/{experiment_name}")
 
     num_epochs = cfg_model.training.num_epochs
-    best_val = float("inf")
-    global_step = 0
 
-    for epoch in range(num_epochs):
+    for epoch in range(start_epoch, num_epochs):
 
         encoder.train()
         decoder.train()
@@ -249,7 +271,8 @@ def train():
                 "char2id": char2id,
                 "epoch": epoch + 1,
                 "best_val_cer": best_val,
-                "decoder_config": decoder_kwargs
+                "decoder_config": decoder_kwargs,
+                "global_step": global_step
             }, f"{experiment_name}_epoch{epoch+1}.pt")
 
     writer.close()
