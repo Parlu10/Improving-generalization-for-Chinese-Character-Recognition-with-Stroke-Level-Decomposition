@@ -147,19 +147,29 @@ def extract_features(dataset, encoder, id2char, device, batch_size):
     return char_vectors
 
 
-def cosine_similarity(a, b):
-    a = F.normalize(a, dim=-1)
-    b = F.normalize(b, dim=-1)
-    return F.cosine_similarity(a, b, dim=-1).item()
-
-
 def compute_class_centroid(vectors):
     return vectors.mean(dim=0)
+
+
+def mean_pairwise_similarity(feats):
+    if feats.size(0) < 2:
+        return float("nan")
+    normed = F.normalize(feats, dim=-1)
+    sim_matrix = normed @ normed.T
+    n = feats.size(0)
+    return (sim_matrix.sum().item() - n) / (n * (n - 1))
 
 
 def analyze_confusions(confusions_path, char_vectors, top_k):
     confusions = pd.read_csv(confusions_path)
     confusions = confusions.sort_values("count", ascending=False).head(top_k)
+
+    all_chars = list(char_vectors.keys())
+    all_centroids = torch.stack(
+        [compute_class_centroid(char_vectors[c]) for c in all_chars]
+    )
+    all_centroids_normed = F.normalize(all_centroids, dim=-1)
+    char_to_idx = {c: i for i, c in enumerate(all_chars)}
 
     rows = []
     for _, row in tqdm(confusions.iterrows(), total=len(confusions), desc="Analyzing confusions", unit="pair"):
@@ -173,34 +183,22 @@ def analyze_confusions(confusions_path, char_vectors, top_k):
         true_feats = char_vectors[true_char]
         pred_feats = char_vectors[pred_char]
 
-        true_centroid = compute_class_centroid(true_feats)
-        pred_centroid = compute_class_centroid(pred_feats)
+        true_centroid = F.normalize(compute_class_centroid(true_feats).unsqueeze(0), dim=-1)
+        pred_centroid = F.normalize(compute_class_centroid(pred_feats).unsqueeze(0), dim=-1)
 
-        pair_similarity = cosine_similarity(true_centroid, pred_centroid)
+        pair_similarity = F.cosine_similarity(true_centroid, pred_centroid).item()
 
-        # Within-class similarity for a simple context measure
-        true_within = []
-        for i in range(true_feats.size(0)):
-            for j in range(i + 1, true_feats.size(0)):
-                true_within.append(cosine_similarity(true_feats[i], true_feats[j]))
+        true_within_mean = mean_pairwise_similarity(true_feats)
+        pred_within_mean = mean_pairwise_similarity(pred_feats)
 
-        pred_within = []
-        for i in range(pred_feats.size(0)):
-            for j in range(i + 1, pred_feats.size(0)):
-                pred_within.append(cosine_similarity(pred_feats[i], pred_feats[j]))
+        true_idx = char_to_idx[true_char]
+        pred_idx = char_to_idx[pred_char]
+        mask = torch.ones(len(all_chars), dtype=torch.bool)
+        mask[true_idx] = False
+        mask[pred_idx] = False
+        other_sims = F.cosine_similarity(true_centroid, all_centroids_normed[mask])
+        avg_other_similarity = other_sims.mean().item()
 
-        true_within_mean = sum(true_within) / len(true_within) if true_within else float("nan")
-        pred_within_mean = sum(pred_within) / len(pred_within) if pred_within else float("nan")
-
-        # Compare against the average similarity of the true class to all other classes
-        other_sims = []
-        for other_char, other_feats in char_vectors.items():
-            if other_char in {true_char, pred_char}:
-                continue
-            other_centroid = compute_class_centroid(other_feats)
-            other_sims.append(cosine_similarity(true_centroid, other_centroid))
-
-        avg_other_similarity = sum(other_sims) / len(other_sims) if other_sims else float("nan")
         relative_similarity = pair_similarity - avg_other_similarity
 
         rows.append(
