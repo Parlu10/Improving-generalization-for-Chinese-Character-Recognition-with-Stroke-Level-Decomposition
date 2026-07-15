@@ -324,22 +324,18 @@ plt.savefig(
 # 7 Character confusions
 # ---------------------------------------------------------
 
-wrong = df[df.correct == 0]
-
-conf = (
-    wrong.groupby(
-        ["true_char","pred_char"]
+def get_character_confusions(df):
+    wrong = df[df["correct"] == 0]
+    return (
+        wrong.groupby(["true_char", "pred_char"])
+             .size()
+             .reset_index(name="count")
+             .sort_values(["true_char", "count"], ascending=[True, False])
     )
-    .size()
-    .sort_values(ascending=False)
-)
 
-conf.head(100).to_csv(
-    os.path.join(
-        OUT_DIR,
-        "top_character_confusions.csv"
-    )
-)
+
+conf = get_character_confusions(df)
+conf.to_csv(os.path.join(OUT_DIR, "character_confusions.csv"), index=False)
 
 # ---------------------------------------------------------
 # 9 Perfect sequence but wrong character
