@@ -15,3 +15,12 @@ optimizer:
   peak_lr: 0.0003
   warmup_steps: 2000
   weight_decay: 0.01
+
+contrastive:
+  enabled: true
+  temperature: 0.07
+  lambda_weight: 0.1
+  P: 16
+  K: 4
+  hard_negative_fraction: 0.25
+  max_edit_distance: 1

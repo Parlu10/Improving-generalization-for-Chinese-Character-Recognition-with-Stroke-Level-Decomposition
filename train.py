@@ -17,6 +17,9 @@ from models.feature_to_stroke_decoder import (
     FeatureToStrokeDecoder,
     generate_square_subsequent_mask
 )
+from models.supcon_loss import SupConLoss
+from utils.confusable_pairs import build_train_confusable_pairs, summarize_confusable_pairs
+from utils.pk_sampler import PKBatchSampler
 from utils.experiment_helper import get_next_experiment_number
 from utils.load_config import load_config
 from utils.split import load_or_create_split
@@ -24,6 +27,7 @@ from torch.utils.tensorboard import SummaryWriter
 from utils.collate import collate_fn
 from utils.constants import PAD, EOS, SOS, VOCAB_SIZE
 import argparse
+
 
 def build_decoder_sequences(strokes):
 
@@ -34,6 +38,7 @@ def build_decoder_sequences(strokes):
     target = strokes
 
     return decoder_input, target
+
 
 def train():
     parser = argparse.ArgumentParser()
@@ -67,7 +72,7 @@ def train():
         val_ratio=cfg_data.split.val_ratio,
         seed=seed
     )
-    
+
     train_samples = [
         s for s in valid_samples
         if s["tag_code"] in train_chars
@@ -87,25 +92,70 @@ def train():
 
     cuda_kwargs = {'pin_memory': True} if device.type == 'cuda' else {}
 
-    train_loader = DataLoader(
-        train_dataset,
-        batch_size=cfg_model.training.batch_size,
-        shuffle=True,
-        collate_fn=collate_fn,
-        **cuda_kwargs
-    )
+    # ------------------------------------------------------------------
+    # Config del contrastive learning (sezione "contrastive" in model.yaml)
+    # ------------------------------------------------------------------
+    contrastive_cfg = getattr(cfg_model, "contrastive", None)
+    contrastive_enabled = bool(getattr(contrastive_cfg, "enabled", False)) if contrastive_cfg else False
+
+    if contrastive_enabled:
+        print("\n===== CONTRASTIVE LEARNING (SupCon) ATTIVO =====")
+
+        confusable_pairs = build_train_confusable_pairs(
+            char2stroke,
+            train_chars,
+            max_edit_distance=contrastive_cfg.max_edit_distance,
+        )
+        summarize_confusable_pairs(confusable_pairs)
+
+        train_batch_sampler = PKBatchSampler(
+            train_samples,
+            char2id,
+            confusable_pairs,
+            P=contrastive_cfg.P,
+            K=contrastive_cfg.K,
+            hard_negative_fraction=contrastive_cfg.hard_negative_fraction,
+            seed=seed,
+        )
+
+        print(f"P={contrastive_cfg.P}, K={contrastive_cfg.K} "
+              f"-> batch_size effettivo = {contrastive_cfg.P * contrastive_cfg.K}")
+        print(f"Batch per epoca: {len(train_batch_sampler)}")
+
+        train_loader = DataLoader(
+            train_dataset,
+            batch_sampler=train_batch_sampler,
+            collate_fn=collate_fn,
+            num_workers=4,
+            **cuda_kwargs
+        )
+
+        supcon_loss_fn = SupConLoss(temperature=contrastive_cfg.temperature)
+        lambda_weight = contrastive_cfg.lambda_weight
+    else:
+        train_loader = DataLoader(
+            train_dataset,
+            batch_size=cfg_model.training.batch_size,
+            shuffle=True,
+            collate_fn=collate_fn,
+            num_workers=4,
+            **cuda_kwargs
+        )
+        supcon_loss_fn = None
+        lambda_weight = 0.0
 
     val_loader = DataLoader(
         val_dataset,
         batch_size=cfg_model.training.batch_size,
         shuffle=False,
         collate_fn=collate_fn,
+        num_workers=4,
         **cuda_kwargs
     )
 
     encoder = Image2FeatureEncoder().to(device)
-    
-    decoder_kwargs = vars(cfg_model.decoder) 
+
+    decoder_kwargs = vars(cfg_model.decoder)
     decoder = FeatureToStrokeDecoder(**decoder_kwargs).to(device)
 
     print("\n===== DECODER CONFIG =====")
@@ -116,7 +166,7 @@ def train():
 
     PEAK_LR = cfg_model.optimizer.peak_lr
     WARMUP_STEPS = cfg_model.optimizer.warmup_steps
- 
+
     optimizer = optim.AdamW(
         list(encoder.parameters()) +
         list(decoder.parameters()),
@@ -129,7 +179,7 @@ def train():
         if step < WARMUP_STEPS:
             return step / WARMUP_STEPS
         return (WARMUP_STEPS / step) ** 0.5
- 
+
     scheduler = optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lr_lambda)
 
     start_epoch = 0
@@ -162,38 +212,66 @@ def train():
         decoder.train()
 
         total_loss = 0
-        for images, strokes, _ in tqdm(train_loader, desc=f"Train {epoch+1}/{num_epochs}"):
+        total_seq_loss = 0
+        total_contrastive_loss = 0
+
+        for images, strokes, char_ids in tqdm(train_loader, desc=f"Train {epoch+1}/{num_epochs}"):
             images = images.to(device)
             strokes = strokes.to(device)
+            char_ids = char_ids.to(device)
 
             decoder_input, target = build_decoder_sequences(strokes)
             optimizer.zero_grad()
             features = encoder(images)
-            #generating mask
+
+            # generating mask
             T = decoder_input.size(1)
-            tgt_mask = generate_square_subsequent_mask(T)
-            #
+            tgt_mask = generate_square_subsequent_mask(T).to(device)
+
             logits = decoder(
                 decoder_input,
                 features,
                 tgt_mask=tgt_mask
             )
-            loss = criterion(
+            seq_loss = criterion(
                 logits.reshape(-1, VOCAB_SIZE),
                 target.reshape(-1)
             )
+
+            if contrastive_enabled:
+                pooled_features = features.mean(dim=[2, 3])
+                contrastive_loss = supcon_loss_fn(pooled_features, char_ids)
+                loss = seq_loss + lambda_weight * contrastive_loss
+                total_contrastive_loss += contrastive_loss.item()
+            else:
+                loss = seq_loss
+
             loss.backward()
             optimizer.step()
             scheduler.step()
+
             writer.add_scalar("LR", scheduler.get_last_lr()[0], global_step)
+            writer.add_scalar("Loss/Train_Sequence", seq_loss.item(), global_step)
+            if contrastive_enabled:
+                writer.add_scalar("Loss/Train_Contrastive", contrastive_loss.item(), global_step)
+                writer.add_scalar("Loss/Train_Total", loss.item(), global_step)
+
             global_step += 1
             total_loss += loss.item()
+            total_seq_loss += seq_loss.item()
 
         avg_loss = total_loss / len(train_loader)
+        avg_seq_loss = total_seq_loss / len(train_loader)
 
         writer.add_scalar("Loss/Train", avg_loss, epoch)
 
-        #Validation Set
+        if contrastive_enabled:
+            avg_contrastive_loss = total_contrastive_loss / len(train_loader)
+            print(f"  Train Seq Loss: {avg_seq_loss:.4f} | "
+                  f"Train Contrastive Loss: {avg_contrastive_loss:.4f} | "
+                  f"lambda: {lambda_weight}")
+
+        # Validation Set
 
         encoder.eval()
         decoder.eval()
@@ -205,16 +283,16 @@ def train():
         total_samples = 0
 
         with torch.no_grad():
-        
+
             for images, strokes, _ in tqdm(val_loader, desc=f"Val {epoch+1}/{num_epochs}", leave=False):
-            
+
                 images = images.to(device)
                 strokes = strokes.to(device)
 
                 decoder_input, target = build_decoder_sequences(strokes)
                 features = encoder(images)
                 T = decoder_input.size(1)
-                tgt_mask = generate_square_subsequent_mask(T)
+                tgt_mask = generate_square_subsequent_mask(T).to(device)
 
                 logits = decoder(
                     decoder_input,
@@ -233,7 +311,7 @@ def train():
 
                 for i in range(len(pred_sequences)):
                     pred_seq = pred_sequences[i]
-                    
+
                     true_seq = strokes[i].tolist()
                     if PAD in true_seq:
                         true_seq = true_seq[:true_seq.index(PAD)]
@@ -260,20 +338,31 @@ def train():
         writer.add_scalar("Accuracy/Sequence", avg_val_seq_acc, epoch)
         writer.add_scalar("CER", avg_val_cer, epoch)
 
-        if avg_val_cer < best_val:
-            best_val = avg_val_cer
-            print(f"--> CER improvement found ({best_val:.4f}). Saving checkpoint...")
-            torch.save({
-                "encoder": encoder.state_dict(),
-                "decoder": decoder.state_dict(),
-                "optimizer": optimizer.state_dict(),
-                "scheduler": scheduler.state_dict(),
-                "char2id": char2id,
-                "epoch": epoch + 1,
-                "best_val_cer": best_val,
-                "decoder_config": decoder_kwargs,
-                "global_step": global_step
-            }, f"{experiment_name}_epoch{epoch+1}.pt")
+        print(f"--> Saving checkpoint...")
+
+        checkpoint_dict = {
+            "encoder": encoder.state_dict(),
+            "decoder": decoder.state_dict(),
+            "optimizer": optimizer.state_dict(),
+            "scheduler": scheduler.state_dict(),
+            "char2id": char2id,
+            "epoch": epoch + 1,
+            "best_val_cer": best_val,
+            "decoder_config": decoder_kwargs,
+            "global_step": global_step,
+        }
+
+        if contrastive_enabled:
+            checkpoint_dict["contrastive_config"] = {
+                "temperature": contrastive_cfg.temperature,
+                "lambda_weight": contrastive_cfg.lambda_weight,
+                "P": contrastive_cfg.P,
+                "K": contrastive_cfg.K,
+                "hard_negative_fraction": contrastive_cfg.hard_negative_fraction,
+                "max_edit_distance": contrastive_cfg.max_edit_distance,
+            }
+
+        torch.save(checkpoint_dict, f"{experiment_name}_epoch{epoch+1}.pt")
 
     writer.close()
 
