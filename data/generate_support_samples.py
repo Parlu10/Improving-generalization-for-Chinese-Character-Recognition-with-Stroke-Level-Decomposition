@@ -16,6 +16,7 @@ from datasets.stroke_dataset import (
 )
 
 from models.image_to_feature_encoder import Image2FeatureEncoder
+from utils.load_config import load_config
 
 #NOTE: execute from the root folder python -m data.generate_support_samples
 
@@ -29,9 +30,6 @@ from models.image_to_feature_encoder import Image2FeatureEncoder
 SIMSUN_PATH = "data/simsun.ttf"
 SIMFANG_PATH = "data/simfang.ttf"
 OUTPUT_FILE = "support_features.pkl"
-
-IMAGE_SIZE = 32
-FONT_SIZE = 32
 
 
 # ------------------------
@@ -54,17 +52,17 @@ def load_encoder(device, checkpoint_path):
 # RENDER CHARACTER
 # ------------------------
 
-def render_char(char, font_path):
-    img = Image.new("L", (IMAGE_SIZE, IMAGE_SIZE), color=255)
+def render_char(char, font_path, img_size=32):
+    img = Image.new("L", (img_size, img_size), color=255)
     draw = ImageDraw.Draw(img)
-    font = ImageFont.truetype(font_path, FONT_SIZE)
+    font = ImageFont.truetype(font_path, img_size)
     bbox = draw.textbbox((0, 0), char, font=font)
 
     w = bbox[2] - bbox[0]
     h = bbox[3] - bbox[1]
 
-    x = (IMAGE_SIZE - w) // 2
-    y = (IMAGE_SIZE - h) // 2
+    x = (img_size - w) // 2
+    y = (img_size - h) // 2
     
     draw.text((x, y), char, fill=0, font=font)
     return np.array(img)
@@ -111,6 +109,10 @@ def main():
         else "cpu"
     )
     print("Device:", device)
+
+    cfg_data = load_config("configs/data.yaml")
+    img_size = cfg_data.data.img_size
+
     encoder = load_encoder(device, args.checkpoint)
     samples = load_samples()
     char2stroke = build_char2stroke(samples)
@@ -129,8 +131,8 @@ def main():
 
     for i, char in enumerate(sorted(ambiguous_chars)):
         try:
-            img_simsun = render_char(char, SIMSUN_PATH)
-            img_simfang = render_char(char, SIMFANG_PATH)
+            img_simsun = render_char(char, SIMSUN_PATH, img_size=img_size)
+            img_simfang = render_char(char, SIMFANG_PATH, img_size=img_size)
 
             feat_simsun = extract_feature(encoder, img_simsun, device)
             feat_simfang = extract_feature(encoder, img_simfang, device)

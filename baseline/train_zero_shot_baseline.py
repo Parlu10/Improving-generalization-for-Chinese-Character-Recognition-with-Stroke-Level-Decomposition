@@ -21,6 +21,8 @@ def main():
     cfg = load_config("configs/baseline.yaml")
     cfg_data = load_config("configs/data.yaml")
 
+    img_size = cfg_data.data.img_size
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     print(f"L'addestramento avverrà su: {device}")
@@ -45,7 +47,7 @@ def main():
         if s["tag_code"] in train_chars
     ]
 
-    my_transform = ResizeWithPadding.get_transform()
+    my_transform = ResizeWithPadding.get_transform(img_size=img_size)
 
     dataset = StrokeDataset(train_samples, char2id, char2stroke, my_transform)
 

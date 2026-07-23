@@ -1,3 +1,6 @@
+data:
+  img_size: 32
+
 split:
   split_path: data/class_split.pt
   train_ratio: 0.7

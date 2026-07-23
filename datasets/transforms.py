@@ -47,7 +47,7 @@ class ResizeWithPadding:
     def get_transform(img_size=32, num_channels=1, augment=False):
         """
         Returns transform pipeline matching paper configuration:
-        - Resize to 32x32
+        - Resize to img_size x img_size
         - Normalize to [-1, 1]
         """
     

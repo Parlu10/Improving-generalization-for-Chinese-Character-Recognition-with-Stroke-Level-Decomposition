@@ -17,7 +17,7 @@ optimizer:
   weight_decay: 0.01
 
 contrastive:
-  enabled: true
+  enabled: false
   temperature: 0.07
   lambda_weight: 0.1
   P: 16

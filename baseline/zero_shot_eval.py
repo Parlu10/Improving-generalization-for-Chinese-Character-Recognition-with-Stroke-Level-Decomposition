@@ -20,6 +20,8 @@ def main():
     cfg = load_config("configs/baseline.yaml")
     cfg_data = load_config("configs/data.yaml")
 
+    img_size = cfg_data.data.img_size
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     if cfg.test.debug:
@@ -44,7 +46,7 @@ def main():
 
     print(f"test classes {len(test_samples)}")
 
-    my_transform = ResizeWithPadding.get_transform()
+    my_transform = ResizeWithPadding.get_transform(img_size=img_size)
 
     test_dataset = StrokeDataset(test_samples, char2id, char2stroke, my_transform)
 

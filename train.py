@@ -27,6 +27,7 @@ from torch.utils.tensorboard import SummaryWriter
 from utils.collate import collate_fn
 from utils.constants import PAD, EOS, SOS, VOCAB_SIZE
 import argparse
+import os
 
 
 def build_decoder_sequences(strokes):
@@ -40,16 +41,47 @@ def build_decoder_sequences(strokes):
     return decoder_input, target
 
 
-def train():
+def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("--resume", type=str, default=None,
                          help="Path al checkpoint da cui riprendere il training")
-    args = parser.parse_args()
+    parser.add_argument("--temperature", type=float, default=None,
+                         help="Override temperature per contrastive loss")
+    parser.add_argument("--lambda-weight", type=float, default=None,
+                         help="Override lambda_weight per contrastive loss")
+    parser.add_argument("--hard-negative-fraction", type=float, default=None,
+                         help="Override hard_negative_fraction per contrastive loss")
+    parser.add_argument("--max-edit-distance", type=int, default=None,
+                         help="Override max_edit_distance per contrastive loss")
+    parser.add_argument("--num-epochs", type=int, default=None,
+                         help="Override numero di epoche di training")
+    parser.add_argument("--checkpoint-dir", type=str, default=".",
+                         help="Directory in cui salvare i checkpoint")
+    return parser.parse_args()
+
+
+def apply_overrides(args, cfg_model, contrastive_cfg):
+    if args.num_epochs is not None:
+        cfg_model.training.num_epochs = args.num_epochs
+    if contrastive_cfg is not None:
+        if args.temperature is not None:
+            contrastive_cfg.temperature = args.temperature
+        if args.lambda_weight is not None:
+            contrastive_cfg.lambda_weight = args.lambda_weight
+        if args.hard_negative_fraction is not None:
+            contrastive_cfg.hard_negative_fraction = args.hard_negative_fraction
+        if args.max_edit_distance is not None:
+            contrastive_cfg.max_edit_distance = args.max_edit_distance
+
+
+def train():
+    args = parse_args()
 
     cfg_data = load_config("configs/data.yaml")
     cfg_model = load_config("configs/model.yaml")
 
     seed = cfg_data.split.seed
+    img_size = cfg_data.data.img_size
 
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
@@ -83,8 +115,8 @@ def train():
         if s["tag_code"] in val_chars
     ]
 
-    train_transform = ResizeWithPadding.get_transform(augment=True)
-    val_transform = ResizeWithPadding.get_transform(augment=False)
+    train_transform = ResizeWithPadding.get_transform(img_size=img_size, augment=True)
+    val_transform = ResizeWithPadding.get_transform(img_size=img_size, augment=False)
 
     train_dataset = StrokeDataset(train_samples, char2id, char2stroke, train_transform)
 
@@ -97,6 +129,9 @@ def train():
     # ------------------------------------------------------------------
     contrastive_cfg = getattr(cfg_model, "contrastive", None)
     contrastive_enabled = bool(getattr(contrastive_cfg, "enabled", False)) if contrastive_cfg else False
+
+    # Override da CLI (usato da Optuna tuning)
+    apply_overrides(args, cfg_model, contrastive_cfg)
 
     if contrastive_enabled:
         print("\n===== CONTRASTIVE LEARNING (SupCon) ATTIVO =====")
@@ -156,6 +191,7 @@ def train():
     encoder = Image2FeatureEncoder().to(device)
 
     decoder_kwargs = vars(cfg_model.decoder)
+    decoder_kwargs["img_size"] = img_size
     decoder = FeatureToStrokeDecoder(**decoder_kwargs).to(device)
 
     print("\n===== DECODER CONFIG =====")
@@ -333,12 +369,15 @@ def train():
         avg_val_cer = total_val_edits / total_val_tokens
 
         print(f"Epoch {epoch+1} | Train Loss: {avg_loss:.4f} | Val Loss: {avg_val_loss:.4f} | Real SeqAcc: {avg_val_seq_acc:.4f} | Real ValCER: {avg_val_cer:.4f}")
+        print(f"[OPTUNA_EPOCH] {epoch+1} val_cer={avg_val_cer:.6f}")
 
         writer.add_scalar("Loss/Validation", avg_val_loss, epoch)
         writer.add_scalar("Accuracy/Sequence", avg_val_seq_acc, epoch)
         writer.add_scalar("CER", avg_val_cer, epoch)
 
         print(f"--> Saving checkpoint...")
+
+        os.makedirs(args.checkpoint_dir, exist_ok=True)
 
         checkpoint_dict = {
             "encoder": encoder.state_dict(),
@@ -362,7 +401,7 @@ def train():
                 "max_edit_distance": contrastive_cfg.max_edit_distance,
             }
 
-        torch.save(checkpoint_dict, f"{experiment_name}_epoch{epoch+1}.pt")
+        torch.save(checkpoint_dict, os.path.join(args.checkpoint_dir, f"{experiment_name}_epoch{epoch+1}.pt"))
 
     writer.close()
 

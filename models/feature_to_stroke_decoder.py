@@ -104,6 +104,7 @@ class FeatureToStrokeDecoder(nn.Module):
     def __init__(
         self,
         max_len,
+        img_size=32,
         vocab_size=VOCAB_SIZE,
         d_model=512,
         num_heads=4,
@@ -115,7 +116,9 @@ class FeatureToStrokeDecoder(nn.Module):
 
         self.embedding = nn.Embedding(vocab_size, d_model)
         self.positional_encoding = PositionalEncoding(d_model, max_len)
-        self.memory_positional_encoding = PositionalEncoding2D(d_model=d_model, height=16, width=16)
+        mem_h = img_size // 2
+        mem_w = img_size // 2
+        self.memory_positional_encoding = PositionalEncoding2D(d_model=d_model, height=mem_h, width=mem_w)
         self.dropout = nn.Dropout(0.1)
         decoder_layer = nn.TransformerDecoderLayer(
             d_model=d_model,
