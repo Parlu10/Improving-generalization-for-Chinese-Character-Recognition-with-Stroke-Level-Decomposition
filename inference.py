@@ -215,8 +215,8 @@ def main():
 
                 max_len = max(len(true_seq), len(pred))
 
-                gt_aligned = true_seq + [EOS] * (max_len - len(true_seq))
-                pred_aligned = pred + [EOS] * (max_len - len(pred))
+                gt_aligned = true_seq + [PAD] * (max_len - len(true_seq))
+                pred_aligned = pred + [PAD] * (max_len - len(pred))
 
                 for gt_tok, pred_tok in zip(gt_aligned, pred_aligned):
                     confusion[gt_tok, pred_tok] += 1
@@ -373,11 +373,11 @@ def main():
     print("\n===== STROKE CONFUSION MATRIX =====")
     print("rows = GT, cols = PRED\n")
 
-    for gt in range(1, 7):
+    for gt in range(1, 6):
 
         row = []
 
-        for pred in range(1, 7):
+        for pred in range(1, 6):
             row.append(f"{confusion[gt,pred]:6d}")
 
         print(
