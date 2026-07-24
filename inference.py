@@ -34,16 +34,17 @@ import argparse
 
 #NOTE: this file can be executed after train.py and generate_support_samples
 
-def load_model(device, cfg_model, img_size=32, checkpoint_path="stroke_model.pt"):
-
-    encoder = Image2FeatureEncoder().to(device)
-    decoder_kwargs=vars(cfg_model.decoder)
-    decoder_kwargs["img_size"] = img_size
-    decoder = FeatureToStrokeDecoder(**decoder_kwargs).to(device)
+def load_model(device, cfg_model, checkpoint_path="stroke_model.pt"):
 
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
 
+    encoder = Image2FeatureEncoder().to(device)
     encoder.load_state_dict(checkpoint["encoder"])
+
+    decoder_kwargs = checkpoint.get("decoder_config", None)
+    if decoder_kwargs is None:
+        decoder_kwargs = vars(cfg_model.decoder)
+    decoder = FeatureToStrokeDecoder(**decoder_kwargs).to(device)
     decoder.load_state_dict(checkpoint["decoder"])
 
     encoder.eval()
@@ -85,12 +86,10 @@ def main():
     cfg_data = load_config("configs/data.yaml")
     cfg_model = load_config("configs/model.yaml")
 
-    img_size = cfg_data.data.img_size
-
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"device: {device}")
 
-    encoder, decoder = load_model(device, cfg_model, img_size=img_size, checkpoint_path=args.checkpoint)
+    encoder, decoder = load_model(device, cfg_model, checkpoint_path=args.checkpoint)
 
     samples = load_samples()
 
@@ -132,6 +131,7 @@ def main():
         if s["tag_code"] in test_classes
     ]
 
+    img_size = cfg_data.data.img_size
     transform = ResizeWithPadding.get_transform(img_size=img_size)
 
     test_dataset = StrokeDataset(
