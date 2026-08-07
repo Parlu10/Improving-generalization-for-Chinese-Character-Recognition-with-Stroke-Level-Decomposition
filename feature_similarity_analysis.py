@@ -20,6 +20,7 @@ from datasets.stroke_dataset import (
 from datasets.transforms import ResizeWithPadding
 from models.image_to_feature_encoder import Image2FeatureEncoder
 from utils.collate import collate_fn
+from utils.load_config import load_config
 
 
 def parse_args():
@@ -169,14 +170,63 @@ def extract_class_stats(dataset, encoder, id2char, device, batch_size):
     return sum_raw, sum_norm, count
 
 
-def analyze_confusions(confusions_path, sum_raw, sum_norm, count):
-    confusions = pd.read_csv(confusions_path)
-    confusions = confusions.sort_values("count", ascending=False)
-
+def build_centroids(sum_raw, count):
     all_chars = list(sum_raw.keys())
     centroids = torch.stack([sum_raw[c] / count[c] for c in all_chars])
     centroids_normed = F.normalize(centroids, dim=-1)
     char_to_idx = {c: i for i, c in enumerate(all_chars)}
+    return all_chars, centroids_normed, char_to_idx
+
+
+def compute_pair_metrics(true_char, pred_char, all_chars, centroids_normed, char_to_idx, sum_norm, count):
+    """
+    Calcola tutte le metriche per una singola coppia (true_char, pred_char).
+    Riusata sia per le coppie confuse sia per le coppie casuali di controllo,
+    cosi' il confronto tra le due popolazioni usa esattamente la stessa logica.
+    """
+    if true_char not in count or pred_char not in count:
+        return None
+
+    true_idx = char_to_idx[true_char]
+    pred_idx = char_to_idx[pred_char]
+
+    true_centroid = centroids_normed[true_idx].unsqueeze(0)
+    pred_centroid = centroids_normed[pred_idx].unsqueeze(0)
+
+    pair_similarity = F.cosine_similarity(true_centroid, pred_centroid).item()
+
+    n_true = count[true_char]
+    true_within_mean = ((sum_norm[true_char].norm().item() ** 2 - n_true)
+                        / (n_true * (n_true - 1))) if n_true >= 2 else float("nan")
+
+    n_pred = count[pred_char]
+    pred_within_mean = ((sum_norm[pred_char].norm().item() ** 2 - n_pred)
+                        / (n_pred * (n_pred - 1))) if n_pred >= 2 else float("nan")
+
+    mask = torch.ones(len(all_chars), dtype=torch.bool)
+    mask[true_idx] = False
+    mask[pred_idx] = False
+    other_sims = F.cosine_similarity(true_centroid, centroids_normed[mask])
+    avg_other_similarity = other_sims.mean().item()
+
+    relative_similarity = pair_similarity - avg_other_similarity
+
+    return {
+        "true_char": true_char,
+        "pred_char": pred_char,
+        "pair_similarity": pair_similarity,
+        "true_within_similarity": true_within_mean,
+        "pred_within_similarity": pred_within_mean,
+        "avg_other_similarity": avg_other_similarity,
+        "relative_similarity": relative_similarity,
+    }
+
+
+def analyze_confusions(confusions_path, sum_raw, sum_norm, count):
+    confusions = pd.read_csv(confusions_path)
+    confusions = confusions.sort_values("count", ascending=False)
+
+    all_chars, centroids_normed, char_to_idx = build_centroids(sum_raw, count)
 
     rows = []
     for _, row in tqdm(confusions.iterrows(), total=len(confusions), desc="Analyzing confusions", unit="pair"):
@@ -184,47 +234,67 @@ def analyze_confusions(confusions_path, sum_raw, sum_norm, count):
         pred_char = row["pred_char"]
         confusion_count = int(row["count"])
 
-        if true_char not in count or pred_char not in count:
+        metrics = compute_pair_metrics(
+            true_char, pred_char, all_chars, centroids_normed, char_to_idx, sum_norm, count
+        )
+        if metrics is None:
             continue
 
-        true_idx = char_to_idx[true_char]
-        pred_idx = char_to_idx[pred_char]
-
-        true_centroid = centroids_normed[true_idx].unsqueeze(0)
-        pred_centroid = centroids_normed[pred_idx].unsqueeze(0)
-
-        pair_similarity = F.cosine_similarity(true_centroid, pred_centroid).item()
-
-        n_true = count[true_char]
-        true_within_mean = ((sum_norm[true_char].norm().item() ** 2 - n_true)
-                            / (n_true * (n_true - 1))) if n_true >= 2 else float("nan")
-
-        n_pred = count[pred_char]
-        pred_within_mean = ((sum_norm[pred_char].norm().item() ** 2 - n_pred)
-                            / (n_pred * (n_pred - 1))) if n_pred >= 2 else float("nan")
-
-        mask = torch.ones(len(all_chars), dtype=torch.bool)
-        mask[true_idx] = False
-        mask[pred_idx] = False
-        other_sims = F.cosine_similarity(true_centroid, centroids_normed[mask])
-        avg_other_similarity = other_sims.mean().item()
-
-        relative_similarity = pair_similarity - avg_other_similarity
-
-        rows.append(
-            {
-                "true_char": true_char,
-                "pred_char": pred_char,
-                "count": confusion_count,
-                "pair_similarity": pair_similarity,
-                "true_within_similarity": true_within_mean,
-                "pred_within_similarity": pred_within_mean,
-                "avg_other_similarity": avg_other_similarity,
-                "relative_similarity": relative_similarity,
-            }
-        )
+        metrics["count"] = confusion_count
+        rows.append(metrics)
 
     return pd.DataFrame(rows)
+
+
+
+def analyze_correlations(df, output_dir):
+    """
+    Matrice di correlazione (Pearson e Spearman) tra le metriche numeriche,
+    piu' un heatmap salvato su disco. Utile per capire quali metriche si
+    muovono insieme (es. se la compattezza intra-classe e' una proprieta'
+    generale del carattere, indipendente da con chi viene confuso).
+    """
+    numeric_cols = [
+        "count",
+        "pair_similarity",
+        "true_within_similarity",
+        "pred_within_similarity",
+        "avg_other_similarity",
+        "relative_similarity",
+    ]
+    numeric_cols = [c for c in numeric_cols if c in df.columns]
+
+    corr_pearson = df[numeric_cols].corr(method="pearson")
+    corr_spearman = df[numeric_cols].corr(method="spearman")
+
+    corr_pearson.to_csv(os.path.join(output_dir, "correlation_pearson.csv"))
+    corr_spearman.to_csv(os.path.join(output_dir, "correlation_spearman.csv"))
+
+    fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+    for ax, corr, title in [
+        (axes[0], corr_pearson, "Pearson"),
+        (axes[1], corr_spearman, "Spearman"),
+    ]:
+        im = ax.imshow(corr.values, vmin=-1, vmax=1, cmap="RdBu_r")
+        ax.set_xticks(range(len(numeric_cols)))
+        ax.set_yticks(range(len(numeric_cols)))
+        ax.set_xticklabels(numeric_cols, rotation=45, ha="right", fontsize=8)
+        ax.set_yticklabels(numeric_cols, fontsize=8)
+        ax.set_title(f"Correlation matrix ({title})")
+        for i in range(len(numeric_cols)):
+            for j in range(len(numeric_cols)):
+                ax.text(j, i, f"{corr.values[i, j]:.2f}", ha="center", va="center", fontsize=7)
+        fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+
+    plt.tight_layout()
+    plt.savefig(os.path.join(output_dir, "correlation_matrix.png"), dpi=300)
+    plt.close()
+
+    print("\n===== CORRELATION MATRIX (Pearson) =====")
+    print(corr_pearson.round(3).to_string())
+
+    return corr_pearson, corr_spearman
+
 
 
 def save_outputs(df, output_dir, plot_top_k):
@@ -264,11 +334,14 @@ def load_or_extract_features(args, device, checkpoint_path):
     from datasets.pickle_utils import load_samples
     samples = load_samples(args.samples)
 
+    cfg_data = load_config("configs/data.yaml")
+    img_size = cfg_data.data.img_size
+
     char2stroke = build_char2stroke(samples)
     char2id, id2char = build_char_id_mapping(char2stroke)
     valid_samples = filter_valid_samples(samples, char2stroke)
 
-    transform = ResizeWithPadding.get_transform(augment=False)
+    transform = ResizeWithPadding.get_transform(img_size=img_size, augment=False)
     dataset = StrokeDataset(valid_samples, char2id, char2stroke, transform)
 
     encoder = Image2FeatureEncoder().to(device)
@@ -309,6 +382,10 @@ def main():
 
     print("\nTop confusion-feature similarity results:")
     print(results.sort_values("pair_similarity", ascending=False).head(15).to_string(index=False))
+
+    # ----- Analisi di correlazione tra le metriche -----
+    analyze_correlations(results, args.output_dir)
+
     print(f"\nCompleted in {time.time() - start:.1f}s")
 
 
