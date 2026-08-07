@@ -28,6 +28,8 @@ from utils.collate import collate_fn
 from utils.constants import PAD, EOS, SOS, VOCAB_SIZE
 import argparse
 import os
+import time
+from datetime import datetime
 
 
 def build_decoder_sequences(strokes):
@@ -39,6 +41,19 @@ def build_decoder_sequences(strokes):
     target = strokes
 
     return decoder_input, target
+
+
+def write_log_line(log_file, message):
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    log_file.write(f"[{timestamp}] {message}\n")
+    log_file.flush()
+
+
+def format_duration(seconds):
+    seconds = int(seconds)
+    hours, rem = divmod(seconds, 3600)
+    minutes, secs = divmod(rem, 60)
+    return f"{hours}h {minutes:02d}m {secs:02d}s"
 
 
 def parse_args():
@@ -240,6 +255,11 @@ def train():
     experiment_name = f"experiment{experiment_num}"
     writer = SummaryWriter(log_dir=f"runs/{experiment_name}")
 
+    os.makedirs("results", exist_ok=True)
+    train_start_time = time.time()
+    train_log_file = open(os.path.join("results", "training.log"), "a")
+    write_log_line(train_log_file, f"Training started ({experiment_name}, device: {device})")
+
     num_epochs = cfg_model.training.num_epochs
 
     for epoch in range(start_epoch, num_epochs):
@@ -306,6 +326,12 @@ def train():
             print(f"  Train Seq Loss: {avg_seq_loss:.4f} | "
                   f"Train Contrastive Loss: {avg_contrastive_loss:.4f} | "
                   f"lambda: {lambda_weight}")
+            write_log_line(
+                train_log_file,
+                f"  Train Seq Loss: {avg_seq_loss:.4f} | "
+                f"Train Contrastive Loss: {avg_contrastive_loss:.4f} | "
+                f"lambda: {lambda_weight}",
+            )
 
         # Validation Set
 
@@ -371,11 +397,19 @@ def train():
         print(f"Epoch {epoch+1} | Train Loss: {avg_loss:.4f} | Val Loss: {avg_val_loss:.4f} | Real SeqAcc: {avg_val_seq_acc:.4f} | Real ValCER: {avg_val_cer:.4f}")
         print(f"[OPTUNA_EPOCH] {epoch+1} val_cer={avg_val_cer:.6f}")
 
+        write_log_line(
+            train_log_file,
+            f"Epoch {epoch+1} | Train Loss: {avg_loss:.4f} | Val Loss: {avg_val_loss:.4f} "
+            f"| Real SeqAcc: {avg_val_seq_acc:.4f} | Real ValCER: {avg_val_cer:.4f}",
+        )
+
         writer.add_scalar("Loss/Validation", avg_val_loss, epoch)
         writer.add_scalar("Accuracy/Sequence", avg_val_seq_acc, epoch)
         writer.add_scalar("CER", avg_val_cer, epoch)
 
         print(f"--> Saving checkpoint...")
+
+        write_log_line(train_log_file, "--> Saving checkpoint...")
 
         os.makedirs(args.checkpoint_dir, exist_ok=True)
 
@@ -404,6 +438,12 @@ def train():
         torch.save(checkpoint_dict, os.path.join(args.checkpoint_dir, f"{experiment_name}_epoch{epoch+1}.pt"))
 
     writer.close()
+
+    write_log_line(
+        train_log_file,
+        f"Training finished - total duration: {format_duration(time.time() - train_start_time)}",
+    )
+    train_log_file.close()
 
 
 if __name__ == "__main__":
