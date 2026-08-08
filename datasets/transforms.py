@@ -75,6 +75,7 @@ class ResizeWithPadding:
 
     def get_synthetic_transform(img_size, num_channels=1):
         return transforms.Compose([
+            transforms.ElasticTransform(alpha=8.0, sigma=6.0),
             transforms.RandomAffine(
                 degrees=2, translate=(0.08, 0.08), scale=(0.85, 1.15), shear=2, fill=255
             ),

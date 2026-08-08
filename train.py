@@ -113,7 +113,7 @@ def train():
 
     split_path = cfg_data.split.split_path
 
-    train_chars, val_chars, _ = load_or_create_split(
+    train_chars, val_chars, test_chars = load_or_create_split(
         valid_samples,
         split_path,
         train_ratio=cfg_data.split.train_ratio,
@@ -193,6 +193,7 @@ def train():
 
         # sanity check non negoziabile: nessun leakage verso val/test
         assert set(synthetic_chars).isdisjoint(val_chars), "Leakage: caratteri sintetici in val_chars"
+        assert set(synthetic_chars).isdisjoint(test_chars), "Leakage: caratteri sintetici in test_chars"
     
         fonts_dict = vars(synthetic_cfg.fonts)
     
