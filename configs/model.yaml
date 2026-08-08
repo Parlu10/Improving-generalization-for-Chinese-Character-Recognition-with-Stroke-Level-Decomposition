@@ -24,3 +24,11 @@ contrastive:
   K: 4
   hard_negative_fraction: 0.25
   max_edit_distance: 1
+
+synthetic:
+  enabled: true
+  ratio: 0.2
+  render_canvas_size: 64
+  fonts:
+    simsun: "data/simsun.ttf"
+    simfang: "data/simfang.ttf"

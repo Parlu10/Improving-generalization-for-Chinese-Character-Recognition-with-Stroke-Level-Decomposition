@@ -1,6 +1,6 @@
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader
+from torch.utils.data import ConcatDataset, DataLoader
 import torch.optim as optim
 from tqdm import tqdm
 from rapidfuzz.distance import Levenshtein
@@ -12,6 +12,7 @@ from datasets.stroke_dataset import (
     filter_valid_samples
 )
 from datasets.transforms import ResizeWithPadding
+from datasets.generate_synthetic_samples import build_synthetic_samples
 from models.image_to_feature_encoder import Image2FeatureEncoder
 from models.feature_to_stroke_decoder import (
     FeatureToStrokeDecoder,
@@ -19,7 +20,7 @@ from models.feature_to_stroke_decoder import (
 )
 from models.supcon_loss import SupConLoss
 from utils.confusable_pairs import build_train_confusable_pairs, summarize_confusable_pairs
-from utils.pk_sampler import PKBatchSampler
+from utils.samplers import PKBatchSampler, MixedBatchSampler
 from utils.experiment_helper import get_next_experiment_number
 from utils.load_config import load_config
 from utils.split import load_or_create_split
@@ -145,6 +146,9 @@ def train():
     contrastive_cfg = getattr(cfg_model, "contrastive", None)
     contrastive_enabled = bool(getattr(contrastive_cfg, "enabled", False)) if contrastive_cfg else False
 
+    synthetic_cfg = getattr(cfg_model, "synthetic", None)
+    synthetic_enabled = bool(getattr(synthetic_cfg, "enabled", False)) if synthetic_cfg else False
+
     # Override da CLI (usato da Optuna tuning)
     apply_overrides(args, cfg_model, contrastive_cfg)
 
@@ -182,6 +186,61 @@ def train():
 
         supcon_loss_fn = SupConLoss(temperature=contrastive_cfg.temperature)
         lambda_weight = contrastive_cfg.lambda_weight
+
+    elif synthetic_enabled:
+
+        synthetic_chars = sorted(set(train_chars) & set(char2stroke.keys()))
+
+        # sanity check non negoziabile: nessun leakage verso val/test
+        assert set(synthetic_chars).isdisjoint(val_chars), "Leakage: caratteri sintetici in val_chars"
+    
+        fonts_dict = vars(synthetic_cfg.fonts)
+    
+        synthetic_transform = ResizeWithPadding.get_synthetic_transform(
+            img_size=img_size
+        )
+    
+        syn_samples = build_synthetic_samples(
+            train_chars,
+            char2stroke,
+            fonts_dict,
+            render_canvas_size=synthetic_cfg.render_canvas_size
+        )
+
+        synthetic_dataset = StrokeDataset(
+            syn_samples,
+            char2id,
+            char2stroke,
+            transform=synthetic_transform
+        )
+    
+        print(f"\n===== SYNTHETIC DATA MIXING ATTIVO =====")
+        print(f"Caratteri sintetici : {len(synthetic_chars)}")
+        print(f"Pool sintetico      : {len(syn_samples)} campioni")
+        print(f"Font                : {list(fonts_dict.keys())}")
+        print(f"Synthetic ratio     : {synthetic_cfg.ratio}")
+    
+        combined_dataset = ConcatDataset([train_dataset, synthetic_dataset])
+
+        train_batch_sampler = MixedBatchSampler(
+            real_len=len(train_dataset),
+            synthetic_len=len(synthetic_dataset),
+            batch_size=cfg_model.training.batch_size,
+            synthetic_ratio=synthetic_cfg.ratio,
+            seed=seed,
+        )
+
+        train_loader = DataLoader(
+            combined_dataset,
+            batch_sampler=train_batch_sampler,
+            collate_fn=collate_fn,
+            num_workers=4,
+            **cuda_kwargs
+        )
+
+        supcon_loss_fn = None
+        lambda_weight = 0.0
+
     else:
         train_loader = DataLoader(
             train_dataset,
@@ -266,6 +325,9 @@ def train():
 
         encoder.train()
         decoder.train()
+
+        if synthetic_enabled:
+            train_batch_sampler.set_epoch(epoch)
 
         total_loss = 0
         total_seq_loss = 0
@@ -433,6 +495,14 @@ def train():
                 "K": contrastive_cfg.K,
                 "hard_negative_fraction": contrastive_cfg.hard_negative_fraction,
                 "max_edit_distance": contrastive_cfg.max_edit_distance,
+            }
+
+        if synthetic_enabled:
+            checkpoint_dict["synthetic_config"] = {
+                "ratio": synthetic_cfg.ratio,
+                "fonts": list(fonts_dict.keys()),
+                "n_synthetic_chars": len(synthetic_chars),
+                "render_canvas_size": synthetic_cfg.render_canvas_size,
             }
 
         torch.save(checkpoint_dict, os.path.join(args.checkpoint_dir, f"{experiment_name}_epoch{epoch+1}.pt"))

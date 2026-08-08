@@ -56,30 +56,34 @@ class ResizeWithPadding:
         if augment:
             transform_list.extend([
                 transforms.RandomAffine(
-                    degrees=0,
-                    translate=(0.05, 0.05),
-                    scale=(0.9, 1.1),
-                    shear=0,
-                    fill=255
-                )
+                    degrees=0, translate=(0.05, 0.05), scale=(0.9, 1.1), shear=0, fill=255)
             ])
 
         transform_list.append(ResizeWithPadding(img_size))
     
         # If you want to replicate 3-channel input like in the paper
         if num_channels == 3:
-            transform_list.append(
-                transforms.Grayscale(num_output_channels=3)
-            )
+            transform_list.append(transforms.Grayscale(num_output_channels=3))
         else:
-            transform_list.append(
-                transforms.Grayscale(num_output_channels=1)
-            )
+            transform_list.append(transforms.Grayscale(num_output_channels=1))
     
         transform_list.extend([
             transforms.ToTensor(),
-            transforms.Normalize(mean=[0.5] * num_channels,
-                                 std=[0.5] * num_channels)
-        ])
+            transforms.Normalize(mean=[0.5] * num_channels,std=[0.5] * num_channels)])
     
         return transforms.Compose(transform_list)
+
+    def get_synthetic_transform(img_size, num_channels=1):
+        return transforms.Compose([
+            transforms.RandomAffine(
+                degrees=2, translate=(0.08, 0.08), scale=(0.85, 1.15), shear=2, fill=255
+            ),
+            ResizeWithPadding(img_size),
+            transforms.RandomApply(
+                [transforms.GaussianBlur(kernel_size=3, sigma=(0.1, 0.8))],
+                p=0.4
+            ),
+            transforms.Grayscale(num_output_channels=num_channels),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=[0.5]*num_channels, std=[0.5]*num_channels),
+        ])
