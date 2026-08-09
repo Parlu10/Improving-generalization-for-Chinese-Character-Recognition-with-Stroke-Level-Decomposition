@@ -272,7 +272,7 @@ def train():
             train_chars, char2stroke, fonts_dict, synthetic_cfg.render_canvas_size
         )
         synthetic_transform = ResizeWithPadding.get_synthetic_transform(
-            img_size, render_canvas_size=synthetic_cfg.render_canvas_size
+            img_size
         )
         active_dataset = StrokeDataset(synthetic_samples, char2id, char2stroke, synthetic_transform)
 
