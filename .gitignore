@@ -213,6 +213,7 @@ samples_data.pkl
 printed_samples.pkl
 results/*
 !results/.gitkeep
+!results/training.log
 analysis_results/*
 !analysis_results/.gitkeep
 *.pt
