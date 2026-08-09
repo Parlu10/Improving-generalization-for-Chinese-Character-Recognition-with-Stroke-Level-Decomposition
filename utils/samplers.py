@@ -186,3 +186,26 @@ class MixedBatchSampler(Sampler):
 
     def __len__(self):
         return self.num_batches
+
+class OversampledRandomSampler(torch.utils.data.Sampler):
+    """Campiona con reinserimento un numero di indici arbitrario,
+    cosicche' un'epoca sintetica possa avere lo stesso peso (in batch)
+    di un'epoca reale, nonostante il pool base sia molto piu' piccolo."""
+    def __init__(self, dataset_len, samples_per_epoch, seed=0):
+        self.dataset_len = dataset_len
+        self.samples_per_epoch = samples_per_epoch
+        self.seed = seed
+        self.epoch = 0
+
+    def set_epoch(self, epoch):
+        self.epoch = epoch
+
+    def __iter__(self):
+        g = torch.Generator().manual_seed(self.seed + self.epoch)
+        indices = torch.randint(
+            0, self.dataset_len, (self.samples_per_epoch,), generator=g
+        ).tolist()
+        return iter(indices)
+
+    def __len__(self):
+        return self.samples_per_epoch

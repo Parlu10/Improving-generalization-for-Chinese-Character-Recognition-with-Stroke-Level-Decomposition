@@ -32,6 +32,7 @@ training_source:
 synthetic:
   ratio: 0.2
   render_canvas_size: 64
+  samples_per_epoch: 200000 #838000
   fonts:
     simsun: "data/simsun.ttf"
     simfang: "data/simfang.ttf"

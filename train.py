@@ -20,7 +20,7 @@ from models.feature_to_stroke_decoder import (
 )
 from models.supcon_loss import SupConLoss
 from utils.confusable_pairs import build_train_confusable_pairs, summarize_confusable_pairs
-from utils.samplers import PKBatchSampler, MixedBatchSampler
+from utils.samplers import OversampledRandomSampler, PKBatchSampler, MixedBatchSampler
 from utils.experiment_helper import get_next_experiment_number
 from utils.load_config import load_config
 from utils.split import load_or_create_split
@@ -243,7 +243,7 @@ def train():
     
         combined_dataset = ConcatDataset([train_dataset, synthetic_dataset])
 
-        train_batch_sampler = MixedBatchSampler(
+        train_sampler = MixedBatchSampler(
             real_len=len(train_dataset),
             synthetic_len=len(synthetic_dataset),
             batch_size=cfg_model.training.batch_size,
@@ -276,10 +276,16 @@ def train():
         )
         active_dataset = StrokeDataset(synthetic_samples, char2id, char2stroke, synthetic_transform)
 
+        train_sampler = OversampledRandomSampler(
+            dataset_len=len(active_dataset),
+            samples_per_epoch=synthetic_cfg.samples_per_epoch,
+            seed=seed
+        )
+
         train_loader = DataLoader(
             active_dataset, 
             batch_size=cfg_model.training.batch_size,
-            shuffle=True, 
+            sampler=train_sampler,
             collate_fn=collate_fn, 
             num_workers=4, 
             **cuda_kwargs
@@ -387,7 +393,7 @@ def train():
         encoder.train()
         decoder.train()
 
-        if synthetic_enabled:
+        if train_mode == "mixed" or "synthetic":
             train_batch_sampler.set_epoch(epoch)
 
         total_loss = 0
