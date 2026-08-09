@@ -61,6 +61,11 @@ def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("--resume", type=str, default=None,
                          help="Path to the checkpoint to resume training from")
+    parser.add_argument("--init-weights-from", type=str, default=None,
+                         help="Path to a pretrained checkpoint for fine-tuning (overrides training_source.init_weights_from in model.yaml)")
+    parser.add_argument("--train-mode", type=str, default=None,
+                         choices=["real", "synthetic", "mixed"],
+                         help="Override training_source.mode (real | synthetic | mixed)")
     parser.add_argument("--temperature", type=float, default=None,
                          help="Override temperature per contrastive loss")
     parser.add_argument("--lambda-weight", type=float, default=None,
@@ -155,6 +160,14 @@ def train():
 
     if init_weights_from == "null" or init_weights_from == "":
         init_weights_from = None
+
+    if args.init_weights_from is not None:
+        init_weights_from = args.init_weights_from
+        if init_weights_from == "null" or init_weights_from == "":
+            init_weights_from = None
+
+    if args.train_mode is not None:
+        train_mode = args.train_mode
 
     # CLI overrides (used by Optuna tuning)
     apply_overrides(args, cfg_model, contrastive_cfg)
@@ -353,7 +366,7 @@ def train():
 
     if args.resume and init_weights_from:
         raise ValueError(
-            "--resume (CLI) and training_source.init_weights_from (yaml) are mutually exclusive: "
+            "--resume and init_weights_from (CLI or training_source.init_weights_from in yaml) are mutually exclusive: "
             "the former resumes an interrupted run with the same training state, "
             "the latter starts fine-tuning with a fresh state."
         )
