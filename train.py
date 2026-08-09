@@ -253,7 +253,7 @@ def train():
 
         train_loader = DataLoader(
             combined_dataset,
-            batch_sampler=train_batch_sampler,
+            batch_sampler=train_sampler,
             collate_fn=collate_fn,
             num_workers=4,
             **cuda_kwargs
@@ -329,6 +329,8 @@ def train():
     criterion = nn.CrossEntropyLoss(ignore_index=PAD, label_smoothing=cfg_model.training.label_smoothing)
 
     PEAK_LR = cfg_model.optimizer.peak_lr
+    if init_weights_from and getattr(training_source_cfg, "finetune_lr_scale", None):
+        PEAK_LR *= training_source_cfg.finetune_lr_scale
     WARMUP_STEPS = cfg_model.optimizer.warmup_steps
 
     optimizer = optim.AdamW(
@@ -393,8 +395,8 @@ def train():
         encoder.train()
         decoder.train()
 
-        if train_mode == "mixed" or "synthetic":
-            train_batch_sampler.set_epoch(epoch)
+        if train_mode in ("mixed", "synthetic"):
+            train_sampler.set_epoch(epoch)
 
         total_loss = 0
         total_seq_loss = 0
@@ -572,7 +574,7 @@ def train():
                     "max_edit_distance": contrastive_cfg.max_edit_distance,
                 }
 
-            if synthetic_enabled:
+            if train_mode == "mixed" or train_mode == "synthetic":
                 checkpoint_dict["synthetic_config"] = {
                     "ratio": synthetic_cfg.ratio,
                     "fonts": list(fonts_dict.keys()),

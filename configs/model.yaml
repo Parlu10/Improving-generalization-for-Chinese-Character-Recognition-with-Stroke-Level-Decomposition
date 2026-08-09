@@ -28,6 +28,7 @@ contrastive:
 training_source:
   mode: real              # real | synthetic | mixed
   init_weights_from: null
+  finetune_lr_scale: 0.3
 
 synthetic:
   ratio: 0.2
