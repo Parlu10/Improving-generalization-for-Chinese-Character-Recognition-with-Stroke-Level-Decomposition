@@ -25,8 +25,11 @@ contrastive:
   hard_negative_fraction: 0.25
   max_edit_distance: 1
 
+training_source:
+  mode: real              # real | synthetic | mixed
+  init_weights_from: null
+
 synthetic:
-  enabled: true
   ratio: 0.2
   render_canvas_size: 64
   fonts:

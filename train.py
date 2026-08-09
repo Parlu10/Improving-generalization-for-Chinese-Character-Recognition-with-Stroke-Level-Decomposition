@@ -60,7 +60,7 @@ def format_duration(seconds):
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("--resume", type=str, default=None,
-                         help="Path al checkpoint da cui riprendere il training")
+                         help="Path to the checkpoint to resume training from")
     parser.add_argument("--temperature", type=float, default=None,
                          help="Override temperature per contrastive loss")
     parser.add_argument("--lambda-weight", type=float, default=None,
@@ -70,9 +70,9 @@ def parse_args():
     parser.add_argument("--max-edit-distance", type=int, default=None,
                          help="Override max_edit_distance per contrastive loss")
     parser.add_argument("--num-epochs", type=int, default=None,
-                         help="Override numero di epoche di training")
+                         help="Override the number of training epochs")
     parser.add_argument("--checkpoint-dir", type=str, default=".",
-                         help="Directory in cui salvare i checkpoint")
+                         help="Directory in which to save checkpoints")
     return parser.parse_args()
 
 
@@ -141,7 +141,7 @@ def train():
     cuda_kwargs = {'pin_memory': True} if device.type == 'cuda' else {}
 
     # ------------------------------------------------------------------
-    # Config del contrastive learning (sezione "contrastive" in model.yaml)
+    # Contrastive learning config (section "contrastive" in model.yaml)
     # ------------------------------------------------------------------
     contrastive_cfg = getattr(cfg_model, "contrastive", None)
     contrastive_enabled = bool(getattr(contrastive_cfg, "enabled", False)) if contrastive_cfg else False
@@ -149,11 +149,18 @@ def train():
     synthetic_cfg = getattr(cfg_model, "synthetic", None)
     synthetic_enabled = bool(getattr(synthetic_cfg, "enabled", False)) if synthetic_cfg else False
 
-    # Override da CLI (usato da Optuna tuning)
+    training_source_cfg = getattr(cfg_model, "training_source", None)
+    train_mode = getattr(training_source_cfg, "mode", "real") if training_source_cfg else "real"
+    init_weights_from = getattr(training_source_cfg, "init_weights_from", None) if training_source_cfg else None
+
+    if init_weights_from == "null" or init_weights_from == "":
+        init_weights_from = None
+
+    # CLI overrides (used by Optuna tuning)
     apply_overrides(args, cfg_model, contrastive_cfg)
 
     if contrastive_enabled:
-        print("\n===== CONTRASTIVE LEARNING (SupCon) ATTIVO =====")
+        print("\n===== CONTRASTIVE LEARNING (SupCon) ACTIVE =====")
 
         confusable_pairs = build_train_confusable_pairs(
             char2stroke,
@@ -173,8 +180,8 @@ def train():
         )
 
         print(f"P={contrastive_cfg.P}, K={contrastive_cfg.K} "
-              f"-> batch_size effettivo = {contrastive_cfg.P * contrastive_cfg.K}")
-        print(f"Batch per epoca: {len(train_batch_sampler)}")
+              f"-> effective batch_size = {contrastive_cfg.P * contrastive_cfg.K}")
+        print(f"Batches per epoch: {len(train_batch_sampler)}")
 
         train_loader = DataLoader(
             train_dataset,
@@ -187,13 +194,13 @@ def train():
         supcon_loss_fn = SupConLoss(temperature=contrastive_cfg.temperature)
         lambda_weight = contrastive_cfg.lambda_weight
 
-    elif synthetic_enabled:
+    elif train_mode == "mixed":
 
         synthetic_chars = sorted(set(train_chars) & set(char2stroke.keys()))
 
-        # sanity check non negoziabile: nessun leakage verso val/test
-        assert set(synthetic_chars).isdisjoint(val_chars), "Leakage: caratteri sintetici in val_chars"
-        assert set(synthetic_chars).isdisjoint(test_chars), "Leakage: caratteri sintetici in test_chars"
+        # mandatory sanity check: no leakage towards val/test
+        assert set(synthetic_chars).isdisjoint(val_chars), "Leakage: synthetic characters in val_chars"
+        assert set(synthetic_chars).isdisjoint(test_chars), "Leakage: synthetic characters in test_chars"
     
         fonts_dict = vars(synthetic_cfg.fonts)
     
@@ -215,9 +222,9 @@ def train():
             transform=synthetic_transform
         )
     
-        print(f"\n===== SYNTHETIC DATA MIXING ATTIVO =====")
-        print(f"Caratteri sintetici : {len(synthetic_chars)}")
-        print(f"Pool sintetico      : {len(syn_samples)} campioni")
+        print(f"\n===== SYNTHETIC DATA MIXING ACTIVE =====")
+        print(f"Synthetic characters : {len(synthetic_chars)}")
+        print(f"Synthetic pool       : {len(syn_samples)} samples")
         print(f"Font                : {list(fonts_dict.keys())}")
         print(f"Synthetic ratio     : {synthetic_cfg.ratio}")
     
@@ -241,6 +248,33 @@ def train():
 
         supcon_loss_fn = None
         lambda_weight = 0.0
+
+    elif train_mode == "synthetic":
+        synthetic_chars = sorted(set(train_chars) & set(char2stroke.keys()))
+        assert set(synthetic_chars).isdisjoint(val_chars), "Leakage: synthetic in val_chars"
+        assert set(synthetic_chars).isdisjoint(test_chars), "Leakage: synthetic in test_chars"
+
+        fonts_dict = vars(synthetic_cfg.fonts)
+        synthetic_samples = build_synthetic_samples(
+            train_chars, char2stroke, fonts_dict, synthetic_cfg.render_canvas_size
+        )
+        synthetic_transform = ResizeWithPadding.get_synthetic_transform(
+            img_size, render_canvas_size=synthetic_cfg.render_canvas_size
+        )
+        active_dataset = StrokeDataset(synthetic_samples, char2id, char2stroke, synthetic_transform)
+
+        train_loader = DataLoader(
+            active_dataset, 
+            batch_size=cfg_model.training.batch_size,
+            shuffle=True, 
+            collate_fn=collate_fn, 
+            num_workers=4, 
+            **cuda_kwargs
+        )
+        supcon_loss_fn = None
+        lambda_weight = 0.0
+        print(f"\n===== PHASE A: PRETRAINING ON SYNTHETIC ONLY =====")
+        print(f"Characters: {len(synthetic_chars)} | Base samples: {len(synthetic_samples)}")
 
     else:
         train_loader = DataLoader(
@@ -297,6 +331,12 @@ def train():
     best_val = float("inf")
     global_step = 0
 
+    if init_weights_from:
+        print(f"\n===== FINE-TUNING: loading weights from {init_weights_from} (fresh optimizer/scheduler) =====")
+        pretrain_checkpoint = torch.load(init_weights_from, map_location=device, weights_only=True)
+        encoder.load_state_dict(pretrain_checkpoint["encoder"])
+        decoder.load_state_dict(pretrain_checkpoint["decoder"])
+
     if args.resume:
         checkpoint = torch.load(args.resume, map_location=device, weights_only=True)
 
@@ -309,7 +349,14 @@ def train():
         best_val = checkpoint["best_val_cer"]
         global_step = checkpoint.get("global_step", 0)
 
-        print(f"Resume da {args.resume} (epoch {start_epoch}, best CER: {best_val:.4f})")
+        print(f"Resuming from {args.resume} (epoch {start_epoch}, best CER: {best_val:.4f})")
+
+    if args.resume and init_weights_from:
+        raise ValueError(
+            "--resume (CLI) and training_source.init_weights_from (yaml) are mutually exclusive: "
+            "the former resumes an interrupted run with the same training state, "
+            "the latter starts fine-tuning with a fresh state."
+        )
 
     experiment_num = get_next_experiment_number()
     experiment_name = f"experiment{experiment_num}"
@@ -470,43 +517,57 @@ def train():
         writer.add_scalar("Accuracy/Sequence", avg_val_seq_acc, epoch)
         writer.add_scalar("CER", avg_val_cer, epoch)
 
-        print(f"--> Saving checkpoint...")
+        if avg_val_cer < best_val:
+            best_val = avg_val_cer
 
-        write_log_line(train_log_file, "--> Saving checkpoint...")
+            print(f"--> Saving checkpoint...")
 
-        os.makedirs(args.checkpoint_dir, exist_ok=True)
+            write_log_line(train_log_file, "--> Saving checkpoint...")
 
-        checkpoint_dict = {
-            "encoder": encoder.state_dict(),
-            "decoder": decoder.state_dict(),
-            "optimizer": optimizer.state_dict(),
-            "scheduler": scheduler.state_dict(),
-            "char2id": char2id,
-            "epoch": epoch + 1,
-            "best_val_cer": best_val,
-            "decoder_config": decoder_kwargs,
-            "global_step": global_step,
-        }
+            os.makedirs(args.checkpoint_dir, exist_ok=True)
 
-        if contrastive_enabled:
-            checkpoint_dict["contrastive_config"] = {
-                "temperature": contrastive_cfg.temperature,
-                "lambda_weight": contrastive_cfg.lambda_weight,
-                "P": contrastive_cfg.P,
-                "K": contrastive_cfg.K,
-                "hard_negative_fraction": contrastive_cfg.hard_negative_fraction,
-                "max_edit_distance": contrastive_cfg.max_edit_distance,
+            checkpoint_dict = {
+                "encoder": encoder.state_dict(),
+                "decoder": decoder.state_dict(),
+                "optimizer": optimizer.state_dict(),
+                "scheduler": scheduler.state_dict(),
+                "char2id": char2id,
+                "epoch": epoch + 1,
+                "best_val_cer": best_val,
+                "decoder_config": decoder_kwargs,
+                "global_step": global_step,
             }
 
-        if synthetic_enabled:
-            checkpoint_dict["synthetic_config"] = {
-                "ratio": synthetic_cfg.ratio,
-                "fonts": list(fonts_dict.keys()),
-                "n_synthetic_chars": len(synthetic_chars),
-                "render_canvas_size": synthetic_cfg.render_canvas_size,
+            checkpoint_dict["training_source"] = {
+                "mode": train_mode,
+                "init_weights_from": init_weights_from,
             }
 
-        torch.save(checkpoint_dict, os.path.join(args.checkpoint_dir, f"{experiment_name}_epoch{epoch+1}.pt"))
+            if contrastive_enabled:
+                checkpoint_dict["contrastive_config"] = {
+                    "temperature": contrastive_cfg.temperature,
+                    "lambda_weight": contrastive_cfg.lambda_weight,
+                    "P": contrastive_cfg.P,
+                    "K": contrastive_cfg.K,
+                    "hard_negative_fraction": contrastive_cfg.hard_negative_fraction,
+                    "max_edit_distance": contrastive_cfg.max_edit_distance,
+                }
+
+            if synthetic_enabled:
+                checkpoint_dict["synthetic_config"] = {
+                    "ratio": synthetic_cfg.ratio,
+                    "fonts": list(fonts_dict.keys()),
+                    "n_synthetic_chars": len(synthetic_chars),
+                    "render_canvas_size": synthetic_cfg.render_canvas_size,
+                }
+
+            torch.save(checkpoint_dict, os.path.join(args.checkpoint_dir, f"{experiment_name}_epoch{epoch+1}.pt"))
+        else:
+            print(f"--> CER did not improve ({avg_val_cer:.4f} >= {best_val:.4f}), checkpoint not saved.")
+            write_log_line(
+                train_log_file,
+                f"--> CER did not improve ({avg_val_cer:.4f} >= {best_val:.4f}), checkpoint not saved.",
+            )
 
     writer.close()
 
