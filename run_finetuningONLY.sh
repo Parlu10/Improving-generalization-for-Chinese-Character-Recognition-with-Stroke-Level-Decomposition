@@ -4,6 +4,7 @@ export PYTHONUNBUFFERED=1
 
 INIT=""
 EPOCHS=3
+LR_SCALE=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -15,9 +16,13 @@ while [[ $# -gt 0 ]]; do
             EPOCHS="$2"
             shift 2
             ;;
+        --finetune-lr-scale)
+            LR_SCALE="$2"
+            shift 2
+            ;;
         *)
             echo "Argomento sconosciuto: $1"
-            echo "Uso: $0 --init-weights-from <checkpoint.pt> [--epochs N]"
+            echo "Uso: $0 --init-weights-from <checkpoint.pt> [--epochs N] [--finetune-lr-scale N]"
             exit 1
             ;;
     esac
@@ -25,7 +30,7 @@ done
 
 if [ -z "$INIT" ]; then
     echo "ERRORE: --init-weights-from è obbligatorio"
-    echo "Uso: $0 --init-weights-from <checkpoint.pt> [--epochs N]"
+    echo "Uso: $0 --init-weights-from <checkpoint.pt> [--epochs N] [--finetune-lr-scale N]"
     exit 1
 fi
 
@@ -40,11 +45,17 @@ mkdir -p "$CHECKPOINT_DIR"
 echo "=== Checkpoint di partenza: $INIT ==="
 echo "=== Fine-tuning su dati reali (${EPOCHS} epochs) ==="
 echo "=== Checkpoint dir: $CHECKPOINT_DIR ==="
+LR_SCALE_ARGS=()
+if [ -n "$LR_SCALE" ]; then
+    LR_SCALE_ARGS=(--finetune-lr-scale "$LR_SCALE")
+    echo "=== Finetune LR scale: $LR_SCALE ==="
+fi
 python train.py \
     --train-mode real \
     --init-weights-from "$INIT" \
     --num-epochs "$EPOCHS" \
-    --checkpoint-dir "$CHECKPOINT_DIR"
+    --checkpoint-dir "$CHECKPOINT_DIR" \
+    "${LR_SCALE_ARGS[@]}"
 
 echo ""
 echo "=== Trovato checkpoint finale (ultimo salvato = miglior val CER) ==="

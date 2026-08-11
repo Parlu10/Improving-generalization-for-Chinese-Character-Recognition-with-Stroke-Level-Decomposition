@@ -76,6 +76,8 @@ def parse_args():
                          help="Override max_edit_distance per contrastive loss")
     parser.add_argument("--num-epochs", type=int, default=None,
                          help="Override the number of training epochs")
+    parser.add_argument("--finetune-lr-scale", type=float, default=None,
+                         help="Override training_source.finetune_lr_scale (only used when fine-tuning)")
     parser.add_argument("--checkpoint-dir", type=str, default=".",
                          help="Directory in which to save checkpoints")
     return parser.parse_args()
@@ -84,6 +86,10 @@ def parse_args():
 def apply_overrides(args, cfg_model, contrastive_cfg):
     if args.num_epochs is not None:
         cfg_model.training.num_epochs = args.num_epochs
+    if args.finetune_lr_scale is not None:
+        training_source_cfg = getattr(cfg_model, "training_source", None)
+        if training_source_cfg is not None:
+            training_source_cfg.finetune_lr_scale = args.finetune_lr_scale
     if contrastive_cfg is not None:
         if args.temperature is not None:
             contrastive_cfg.temperature = args.temperature
