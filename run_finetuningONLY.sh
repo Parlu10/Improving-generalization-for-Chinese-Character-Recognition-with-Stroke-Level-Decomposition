@@ -1,0 +1,75 @@
+#!/bin/bash
+set -euo pipefail
+export PYTHONUNBUFFERED=1
+
+INIT=""
+EPOCHS=3
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --init-weights-from)
+            INIT="$2"
+            shift 2
+            ;;
+        --epochs)
+            EPOCHS="$2"
+            shift 2
+            ;;
+        *)
+            echo "Argomento sconosciuto: $1"
+            echo "Uso: $0 --init-weights-from <checkpoint.pt> [--epochs N]"
+            exit 1
+            ;;
+    esac
+done
+
+if [ -z "$INIT" ]; then
+    echo "ERRORE: --init-weights-from è obbligatorio"
+    echo "Uso: $0 --init-weights-from <checkpoint.pt> [--epochs N]"
+    exit 1
+fi
+
+if [ ! -f "$INIT" ]; then
+    echo "ERRORE: File checkpoint non trovato: $INIT"
+    exit 1
+fi
+
+CHECKPOINT_DIR="checkpoints/exp_finetune"
+mkdir -p "$CHECKPOINT_DIR"
+
+echo "=== Checkpoint di partenza: $INIT ==="
+echo "=== Fine-tuning su dati reali (${EPOCHS} epochs) ==="
+echo "=== Checkpoint dir: $CHECKPOINT_DIR ==="
+python train.py \
+    --train-mode real \
+    --init-weights-from "$INIT" \
+    --num-epochs "$EPOCHS" \
+    --checkpoint-dir "$CHECKPOINT_DIR"
+
+echo ""
+echo "=== Trovato checkpoint finale (ultimo salvato = miglior val CER) ==="
+shopt -s nullglob
+ckpt_files=("$CHECKPOINT_DIR"/*.pt)
+if [ ${#ckpt_files[@]} -eq 0 ]; then
+    echo "ERROR: nessun checkpoint prodotto in $CHECKPOINT_DIR" >&2
+    exit 1
+fi
+FINAL_CKPT=$(ls -t "$CHECKPOINT_DIR"/*.pt | head -1)
+echo "Checkpoint finale: $FINAL_CKPT"
+
+echo ""
+echo "=== Generazione support samples ==="
+python -m data.generate_support_samples --checkpoint="$FINAL_CKPT"
+
+echo "=== Inference (run 1/3) ==="
+python inference.py --checkpoint "$FINAL_CKPT"
+
+echo "=== Inference (run 2/3) ==="
+python inference.py --checkpoint "$FINAL_CKPT"
+
+echo "=== Inference (run 3/3) ==="
+python inference.py --checkpoint "$FINAL_CKPT"
+
+echo ""
+echo "=== Pipeline completata ==="
+echo "Checkpoint finale: $FINAL_CKPT"
