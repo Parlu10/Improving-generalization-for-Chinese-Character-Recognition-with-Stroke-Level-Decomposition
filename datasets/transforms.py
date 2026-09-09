@@ -43,6 +43,34 @@ class ResizeWithPadding:
 
         return img
 
+import random
+from PIL import ImageFilter
+
+class StrokeWidthJitter:
+    """
+    Perturbs stroke width via grayscale morphology.
+    Assumes dark ink (low values) on light background (high values).
+    """
+    def __init__(self, kernel_sizes=(3,), p=0.5, directions=("thicken", "thin")):
+        self.kernel_sizes = kernel_sizes
+        self.p = p
+        self.directions = directions
+
+    def __call__(self, img):
+        if random.random() > self.p:
+            return img
+
+        k = random.choice(self.kernel_sizes)
+        direction = random.choice(self.directions)
+
+        if direction == "thicken":
+            # dark ink -> expand black = MinFilter
+            img = img.filter(ImageFilter.MinFilter(k))
+        else:
+            img = img.filter(ImageFilter.MaxFilter(k))
+
+        return img
+
 
     def get_transform(img_size=32, num_channels=1, augment=False):
         """
@@ -80,6 +108,7 @@ class ResizeWithPadding:
                 degrees=2, translate=(0.08, 0.08), scale=(0.85, 1.15), shear=2, fill=255
             ),
             ResizeWithPadding(img_size),
+            StrokeWidthJitter(kernel_sizes=(3,), p=0.5),
             transforms.RandomApply(
                 [transforms.GaussianBlur(kernel_size=3, sigma=(0.1, 0.8))],
                 p=0.4
