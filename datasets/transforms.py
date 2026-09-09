@@ -1,6 +1,7 @@
 import torchvision.transforms as transforms
 import torchvision.transforms.functional as F
-from PIL import Image
+from PIL import ( Image, ImageFilter )
+import random
 
 class ResizeWithPadding:
     """
@@ -40,34 +41,6 @@ class ResizeWithPadding:
 
         # Apply padding
         img = F.pad(img, padding, fill=self.fill)
-
-        return img
-
-import random
-from PIL import ImageFilter
-
-class StrokeWidthJitter:
-    """
-    Perturbs stroke width via grayscale morphology.
-    Assumes dark ink (low values) on light background (high values).
-    """
-    def __init__(self, kernel_sizes=(3,), p=0.5, directions=("thicken", "thin")):
-        self.kernel_sizes = kernel_sizes
-        self.p = p
-        self.directions = directions
-
-    def __call__(self, img):
-        if random.random() > self.p:
-            return img
-
-        k = random.choice(self.kernel_sizes)
-        direction = random.choice(self.directions)
-
-        if direction == "thicken":
-            # dark ink -> expand black = MinFilter
-            img = img.filter(ImageFilter.MinFilter(k))
-        else:
-            img = img.filter(ImageFilter.MaxFilter(k))
 
         return img
 
@@ -117,3 +90,28 @@ class StrokeWidthJitter:
             transforms.ToTensor(),
             transforms.Normalize(mean=[0.5]*num_channels, std=[0.5]*num_channels),
         ])
+    
+class StrokeWidthJitter:
+    """
+    Perturbs stroke width via grayscale morphology.
+    Assumes dark ink (low values) on light background (high values).
+    """
+    def __init__(self, kernel_sizes=(3,), p=0.5, directions=("thicken", "thin")):
+        self.kernel_sizes = kernel_sizes
+        self.p = p
+        self.directions = directions
+
+    def __call__(self, img):
+        if random.random() > self.p:
+            return img
+
+        k = random.choice(self.kernel_sizes)
+        direction = random.choice(self.directions)
+
+        if direction == "thicken":
+            # dark ink -> expand black = MinFilter
+            img = img.filter(ImageFilter.MinFilter(k))
+        else:
+            img = img.filter(ImageFilter.MaxFilter(k))
+
+        return img
