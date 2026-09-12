@@ -78,6 +78,9 @@ def parse_args():
                          help="Override the number of training epochs")
     parser.add_argument("--finetune-lr-scale", type=float, default=None,
                          help="Override training_source.finetune_lr_scale (only used when fine-tuning)")
+    parser.add_argument("--finetune-lr", type=float, default=None,
+                         help="Override training_source.finetune_lr: absolute learning rate used when fine-tuning "
+                              "(overrides optimizer.peak_lr)")
     parser.add_argument("--checkpoint-dir", type=str, default=".",
                          help="Directory in which to save checkpoints")
     return parser.parse_args()
@@ -90,6 +93,10 @@ def apply_overrides(args, cfg_model, contrastive_cfg):
         training_source_cfg = getattr(cfg_model, "training_source", None)
         if training_source_cfg is not None:
             training_source_cfg.finetune_lr_scale = args.finetune_lr_scale
+    if args.finetune_lr is not None:
+        training_source_cfg = getattr(cfg_model, "training_source", None)
+        if training_source_cfg is not None:
+            training_source_cfg.finetune_lr = args.finetune_lr
     if contrastive_cfg is not None:
         if args.temperature is not None:
             contrastive_cfg.temperature = args.temperature
@@ -335,8 +342,16 @@ def train():
     criterion = nn.CrossEntropyLoss(ignore_index=PAD, label_smoothing=cfg_model.training.label_smoothing)
 
     PEAK_LR = cfg_model.optimizer.peak_lr
-    if init_weights_from and getattr(training_source_cfg, "finetune_lr_scale", None):
-        PEAK_LR *= training_source_cfg.finetune_lr_scale
+    effective_lr = PEAK_LR
+    if init_weights_from:
+        finetune_lr = getattr(training_source_cfg, "finetune_lr", None)
+        if finetune_lr:
+            effective_lr = finetune_lr
+        elif getattr(training_source_cfg, "finetune_lr_scale", None):
+            effective_lr = PEAK_LR * training_source_cfg.finetune_lr_scale
+    PEAK_LR = effective_lr
+    if init_weights_from:
+        print(f"Fine-tuning effective LR: {PEAK_LR}")
     WARMUP_STEPS = cfg_model.optimizer.warmup_steps
 
     optimizer = optim.AdamW(
@@ -568,6 +583,8 @@ def train():
             checkpoint_dict["training_source"] = {
                 "mode": train_mode,
                 "init_weights_from": init_weights_from,
+                "finetune_lr": getattr(training_source_cfg, "finetune_lr", None) if training_source_cfg else None,
+                "finetune_lr_scale": getattr(training_source_cfg, "finetune_lr_scale", None) if training_source_cfg else None,
             }
 
             if contrastive_enabled:

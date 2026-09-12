@@ -62,7 +62,6 @@ class ResizeWithPadding:
 
         transform_list.append(ResizeWithPadding(img_size))
     
-        # If you want to replicate 3-channel input like in the paper
         if num_channels == 3:
             transform_list.append(transforms.Grayscale(num_output_channels=3))
         else:

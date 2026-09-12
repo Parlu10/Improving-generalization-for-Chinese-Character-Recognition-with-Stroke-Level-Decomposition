@@ -5,6 +5,7 @@ export PYTHONUNBUFFERED=1
 INIT=""
 EPOCHS=3
 LR_SCALE=""
+FINETUNE_LR=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -20,9 +21,13 @@ while [[ $# -gt 0 ]]; do
             LR_SCALE="$2"
             shift 2
             ;;
+        --finetune-lr)
+            FINETUNE_LR="$2"
+            shift 2
+            ;;
         *)
             echo "Argomento sconosciuto: $1"
-            echo "Uso: $0 --init-weights-from <checkpoint.pt> [--epochs N] [--finetune-lr-scale N]"
+            echo "Uso: $0 --init-weights-from <checkpoint.pt> [--epochs N] [--finetune-lr-scale N] [--finetune-lr N]"
             exit 1
             ;;
     esac
@@ -30,7 +35,7 @@ done
 
 if [ -z "$INIT" ]; then
     echo "ERRORE: --init-weights-from è obbligatorio"
-    echo "Uso: $0 --init-weights-from <checkpoint.pt> [--epochs N] [--finetune-lr-scale N]"
+    echo "Uso: $0 --init-weights-from <checkpoint.pt> [--epochs N] [--finetune-lr-scale N] [--finetune-lr N]"
     exit 1
 fi
 
@@ -47,8 +52,12 @@ echo "=== Fine-tuning su dati reali (${EPOCHS} epochs) ==="
 echo "=== Checkpoint dir: $CHECKPOINT_DIR ==="
 LR_SCALE_ARGS=()
 if [ -n "$LR_SCALE" ]; then
-    LR_SCALE_ARGS=(--finetune-lr-scale "$LR_SCALE")
+    LR_SCALE_ARGS+=(--finetune-lr-scale "$LR_SCALE")
     echo "=== Finetune LR scale: $LR_SCALE ==="
+fi
+if [ -n "$FINETUNE_LR" ]; then
+    LR_SCALE_ARGS+=(--finetune-lr "$FINETUNE_LR")
+    echo "=== Finetune LR (assoluto): $FINETUNE_LR ==="
 fi
 python train.py \
     --train-mode real \
