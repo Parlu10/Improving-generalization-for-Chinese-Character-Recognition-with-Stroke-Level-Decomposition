@@ -81,7 +81,6 @@ class ResizeWithPadding:
                 degrees=2, translate=(0.08, 0.08), scale=(0.85, 1.15), shear=2, fill=255
             ),
             ResizeWithPadding(img_size),
-            StrokeWidthJitter(kernel_sizes=(3,), p=0.5),
             transforms.RandomApply(
                 [transforms.GaussianBlur(kernel_size=3, sigma=(0.1, 0.8))],
                 p=0.4
