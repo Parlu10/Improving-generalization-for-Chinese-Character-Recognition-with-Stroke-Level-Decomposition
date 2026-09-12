@@ -28,7 +28,7 @@ contrastive:
 training_source:
   mode: real              # real | synthetic | mixed
   init_weights_from: null
-  finetune_lr: 3e-5       # absolute LR for fine-tuning (overrides optimizer.peak_lr)
+  finetune_lr:      # absolute LR for fine-tuning (overrides optimizer.peak_lr)
   finetune_lr_scale: 0.2  # fallback: fine-tune LR = optimizer.peak_lr * scale (used only if finetune_lr is not set)
 
 synthetic:

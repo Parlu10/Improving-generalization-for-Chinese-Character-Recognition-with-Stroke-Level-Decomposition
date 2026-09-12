@@ -1,3 +1,4 @@
+import torch
 import torchvision.transforms as transforms
 import torchvision.transforms.functional as F
 from PIL import ( Image, ImageFilter )
@@ -86,6 +87,8 @@ class ResizeWithPadding:
             ),
             transforms.Grayscale(num_output_channels=num_channels),
             transforms.ToTensor(),
+            PhotometricJitter(noise_std=0.08, contrast_range=(0.6, 1.4),
+                brightness_range=(-0.2, 0.2), p=0.5),
             transforms.Normalize(mean=[0.5]*num_channels, std=[0.5]*num_channels),
         ])
     
@@ -113,3 +116,31 @@ class StrokeWidthJitter:
             img = img.filter(ImageFilter.MaxFilter(k))
 
         return img
+
+class PhotometricJitter:
+    """
+    Perturbazioni di intensità che simulano variabilità di acquisizione/scansione,
+    senza toccare la geometria del tratto.
+    """
+    def __init__(self, noise_std=0.05, contrast_range=(0.7, 1.3),
+                 brightness_range=(-0.15, 0.15), p=0.5):
+        self.noise_std = noise_std
+        self.contrast_range = contrast_range
+        self.brightness_range = brightness_range
+        self.p = p
+
+    def __call__(self, tensor):
+        # atteso: tensor già in [0,1], shape (C,H,W), PRIMA della Normalize finale
+        if random.random() < self.p:
+            contrast = random.uniform(*self.contrast_range)
+            tensor = (tensor - 0.5) * contrast + 0.5
+
+        if random.random() < self.p:
+            brightness = random.uniform(*self.brightness_range)
+            tensor = tensor + brightness
+
+        if random.random() < self.p:
+            noise = torch.randn_like(tensor) * self.noise_std
+            tensor = tensor + noise
+
+        return tensor.clamp(0.0, 1.0)
