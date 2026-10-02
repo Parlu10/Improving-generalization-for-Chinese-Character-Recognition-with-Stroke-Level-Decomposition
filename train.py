@@ -33,6 +33,54 @@ import time
 from datetime import datetime
 
 
+def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, synthetic_cfg):
+    """
+    Costruisce il pool di sample sintetici usato per il training.
+
+    Due sorgenti, selezionate da synthetic.prebuilt_file in configs/model.yaml:
+    - prebuilt: carica un pool gia' generato (lista di dict {"tag_code", "image"},
+      numpy 2D uint8) dalla cartella data/, senza rigenerarlo a ogni run
+    - fonts: renderizza i caratteri con i font indicati in synthetic.fonts
+
+    Restituisce (samples, meta), dove meta viene salvato nel checkpoint
+    insieme a synthetic_config per tracciare la provenienza del pool.
+    """
+
+    prebuilt_file = getattr(synthetic_cfg, "prebuilt_file", None)
+
+    if prebuilt_file == "null" or prebuilt_file == "":
+        prebuilt_file = None
+
+    if prebuilt_file:
+        samples = load_samples(os.path.basename(prebuilt_file))
+        meta = {
+            "source": "prebuilt",
+            "prebuilt_file": prebuilt_file,
+        }
+    else:
+        samples = build_synthetic_samples(
+            train_chars,
+            char2stroke,
+            vars(synthetic_cfg.fonts),
+            synthetic_cfg.render_canvas_size
+        )
+        meta = {
+            "source": "fonts",
+            "fonts": list(vars(synthetic_cfg.fonts).keys()),
+        }
+
+    pool_chars = set(s["tag_code"] for s in samples)
+
+    # mandatory sanity check: no leakage towards val/test
+    assert pool_chars.isdisjoint(val_chars), "Leakage: synthetic characters in val_chars"
+    assert pool_chars.isdisjoint(test_chars), "Leakage: synthetic characters in test_chars"
+
+    print(f"Synthetic source: {meta['source']} | "
+          f"pool: {len(samples)} samples | {len(pool_chars)} chars")
+
+    return samples, meta
+
+
 def build_decoder_sequences(strokes):
 
     sos = torch.full((strokes.size(0), 1), SOS, dtype=torch.long, device=strokes.device)
@@ -222,36 +270,24 @@ def train():
 
     elif train_mode == "mixed":
 
-        synthetic_chars = sorted(set(train_chars) & set(char2stroke.keys()))
+        synthetic_samples, synthetic_meta = build_synthetic_pool(
+            train_chars, val_chars, test_chars, char2stroke, synthetic_cfg
+        )
 
-        # mandatory sanity check: no leakage towards val/test
-        assert set(synthetic_chars).isdisjoint(val_chars), "Leakage: synthetic characters in val_chars"
-        assert set(synthetic_chars).isdisjoint(test_chars), "Leakage: synthetic characters in test_chars"
-    
-        fonts_dict = vars(synthetic_cfg.fonts)
-    
         synthetic_transform = ResizeWithPadding.get_synthetic_transform(
             img_size=img_size
         )
-    
-        syn_samples = build_synthetic_samples(
-            train_chars,
-            char2stroke,
-            fonts_dict,
-            render_canvas_size=synthetic_cfg.render_canvas_size
-        )
 
         synthetic_dataset = StrokeDataset(
-            syn_samples,
+            synthetic_samples,
             char2id,
             char2stroke,
             transform=synthetic_transform
         )
     
         print(f"\n===== SYNTHETIC DATA MIXING ACTIVE =====")
-        print(f"Synthetic characters : {len(synthetic_chars)}")
-        print(f"Synthetic pool       : {len(syn_samples)} samples")
-        print(f"Font                : {list(fonts_dict.keys())}")
+        print(f"Synthetic source     : {synthetic_meta['source']}")
+        print(f"Synthetic pool       : {len(synthetic_samples)} samples")
         print(f"Synthetic ratio     : {synthetic_cfg.ratio}")
     
         combined_dataset = ConcatDataset([train_dataset, synthetic_dataset])
@@ -276,14 +312,10 @@ def train():
         lambda_weight = 0.0
 
     elif train_mode == "synthetic":
-        synthetic_chars = sorted(set(train_chars) & set(char2stroke.keys()))
-        assert set(synthetic_chars).isdisjoint(val_chars), "Leakage: synthetic in val_chars"
-        assert set(synthetic_chars).isdisjoint(test_chars), "Leakage: synthetic in test_chars"
-
-        fonts_dict = vars(synthetic_cfg.fonts)
-        synthetic_samples = build_synthetic_samples(
-            train_chars, char2stroke, fonts_dict, synthetic_cfg.render_canvas_size
+        synthetic_samples, synthetic_meta = build_synthetic_pool(
+            train_chars, val_chars, test_chars, char2stroke, synthetic_cfg
         )
+
         synthetic_transform = ResizeWithPadding.get_synthetic_transform(
             img_size
         )
@@ -306,7 +338,8 @@ def train():
         supcon_loss_fn = None
         lambda_weight = 0.0
         print(f"\n===== PHASE A: PRETRAINING ON SYNTHETIC ONLY =====")
-        print(f"Characters: {len(synthetic_chars)} | Base samples: {len(synthetic_samples)}")
+        print(f"Characters: {len(set(s['tag_code'] for s in synthetic_samples))} | "
+              f"Base samples: {len(synthetic_samples)}")
 
     else:
         train_loader = DataLoader(
@@ -599,9 +632,11 @@ def train():
 
             if train_mode == "mixed" or train_mode == "synthetic":
                 checkpoint_dict["synthetic_config"] = {
+                    **synthetic_meta,
                     "ratio": synthetic_cfg.ratio,
-                    "fonts": list(fonts_dict.keys()),
-                    "n_synthetic_chars": len(synthetic_chars),
+                    "n_synthetic_chars": len(
+                        set(s["tag_code"] for s in synthetic_samples)
+                    ),
                     "render_canvas_size": synthetic_cfg.render_canvas_size,
                 }
 
