@@ -8,14 +8,25 @@ export PYTHONUNBUFFERED=1
 PHASE_A_EPOCHS="${1:-3}"
 PHASE_B_EPOCHS="${2:-3}"
 
-PHASE_A_DIR="checkpoints/exp_finetune_phaseA"
-PHASE_B_DIR="checkpoints/exp_finetune_phaseB"
+# Ogni lancio scrive in directory proprie, suffissate col prossimo experiment
+# number (stesso criterio di numerazione di utils/experiment_helper.py, che
+# scansiona runs/). Niente rm -rf: i run precedenti non vengono mai
+# sovrascritti o cancellati.
+NEXT_EXP=$(ls runs/ 2>/dev/null | sed -n 's/^experiment\([0-9]\+\)$/\1/p' | sort -n | tail -1)
+NEXT_EXP=$(( ${NEXT_EXP:-0} + 1 ))
+
+PHASE_A_DIR="checkpoints/exp_finetune_phaseA_${NEXT_EXP}"
+PHASE_B_DIR="checkpoints/exp_finetune_phaseB_${NEXT_EXP}"
+
+mkdir -p "$PHASE_A_DIR" "$PHASE_B_DIR"
+
+echo "Checkpoint directories for this run:"
+echo "  Phase A: $PHASE_A_DIR"
+echo "  Phase B: $PHASE_B_DIR"
 
 echo "============================================================"
 echo "Phase A: pretraining on synthetic data (${PHASE_A_EPOCHS} epochs)"
 echo "============================================================"
-rm -rf "$PHASE_A_DIR"
-mkdir -p "$PHASE_A_DIR"
 python train.py \
     --train-mode synthetic \
     --init-weights-from null \
@@ -37,8 +48,6 @@ echo ""
 echo "============================================================"
 echo "Phase B: fine-tuning on real data (${PHASE_B_EPOCHS} epochs)"
 echo "============================================================"
-rm -rf "$PHASE_B_DIR"
-mkdir -p "$PHASE_B_DIR"
 python train.py \
     --train-mode real \
     --init-weights-from "$PHASE_A_CKPT" \
