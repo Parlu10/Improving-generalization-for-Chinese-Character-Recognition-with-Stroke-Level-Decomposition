@@ -47,6 +47,15 @@ fi
 CHECKPOINT_DIR="checkpoints/exp_finetune"
 mkdir -p "$CHECKPOINT_DIR"
 
+# Nome della run: numero proprio, con suffisso _finetune. Non derivato dal
+# checkpoint di partenza, perche' run_finetuning_sweep.sh chiama questo script
+# piu' volte dallo stesso INIT (LR diversi) e i nomi colliderebbero.
+# Regex permissiva, coerente con utils/experiment_helper.py.
+NEXT_EXP=$(ls runs/ 2>/dev/null | sed -n 's/^experiment\([0-9]\+\).*/\1/p' | sort -n | tail -1)
+NEXT_EXP=$(( ${NEXT_EXP:-0} + 1 ))
+RUN_NAME="experiment${NEXT_EXP}_finetune"
+
+echo "=== Run name: $RUN_NAME ==="
 echo "=== Checkpoint di partenza: $INIT ==="
 echo "=== Fine-tuning su dati reali (${EPOCHS} epochs) ==="
 echo "=== Checkpoint dir: $CHECKPOINT_DIR ==="
@@ -63,6 +72,7 @@ python train.py \
     --train-mode real \
     --init-weights-from "$INIT" \
     --num-epochs "$EPOCHS" \
+    --run-name "$RUN_NAME" \
     --checkpoint-dir "$CHECKPOINT_DIR" \
     "${LR_SCALE_ARGS[@]}"
 
