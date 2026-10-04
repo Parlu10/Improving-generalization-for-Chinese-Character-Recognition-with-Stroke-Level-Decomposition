@@ -15,14 +15,20 @@ PHASE_B_EPOCHS="${2:-3}"
 NEXT_EXP=$(ls runs/ 2>/dev/null | sed -n 's/^experiment\([0-9]\+\)$/\1/p' | sort -n | tail -1)
 NEXT_EXP=$(( ${NEXT_EXP:-0} + 1 ))
 
+# Le due fasi condividono lo stesso numero base, cosi' resta leggibile il
+# legame Phase A -> Phase B. Il suffisso _phaseB non viene contato da
+# get_next_experiment_number(), che matcha solo ^experiment(\d+)$.
+RUN_NAME="experiment${NEXT_EXP}"
+RUN_NAME_PHASE_B="${RUN_NAME}_phaseB"
+
 PHASE_A_DIR="checkpoints/exp_finetune_phaseA_${NEXT_EXP}"
 PHASE_B_DIR="checkpoints/exp_finetune_phaseB_${NEXT_EXP}"
 
 mkdir -p "$PHASE_A_DIR" "$PHASE_B_DIR"
 
 echo "Checkpoint directories for this run:"
-echo "  Phase A: $PHASE_A_DIR"
-echo "  Phase B: $PHASE_B_DIR"
+echo "  Phase A: $PHASE_A_DIR  (run: $RUN_NAME)"
+echo "  Phase B: $PHASE_B_DIR  (run: $RUN_NAME_PHASE_B)"
 
 echo "============================================================"
 echo "Phase A: pretraining on synthetic data (${PHASE_A_EPOCHS} epochs)"
@@ -31,6 +37,7 @@ python train.py \
     --train-mode synthetic \
     --init-weights-from null \
     --num-epochs "$PHASE_A_EPOCHS" \
+    --run-name "$RUN_NAME" \
     --checkpoint-dir "$PHASE_A_DIR"
 
 echo ""
@@ -52,6 +59,7 @@ python train.py \
     --train-mode real \
     --init-weights-from "$PHASE_A_CKPT" \
     --num-epochs "$PHASE_B_EPOCHS" \
+    --run-name "$RUN_NAME_PHASE_B" \
     --checkpoint-dir "$PHASE_B_DIR"
 
 echo ""
