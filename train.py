@@ -24,11 +24,13 @@ from utils.samplers import OversampledRandomSampler, PKBatchSampler, MixedBatchS
 from utils.experiment_helper import get_next_experiment_number
 from utils.load_config import load_config
 from utils.split import load_or_create_split
-from torch.utils.tensorboard import SummaryWriter
 from utils.collate import collate_fn
 from utils.constants import PAD, EOS, SOS, VOCAB_SIZE
 import argparse
 import os
+os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
+os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
+from torch.utils.tensorboard import SummaryWriter
 import time
 from datetime import datetime
 
@@ -131,6 +133,10 @@ def parse_args():
                               "(overrides optimizer.peak_lr)")
     parser.add_argument("--checkpoint-dir", type=str, default=".",
                          help="Directory in which to save checkpoints")
+    parser.add_argument("--run-name", type=str, default=None,
+                         help="Name of the run, used for the TensorBoard dir in runs/ and for "
+                              "the checkpoint file names. Default: auto-numbered from runs/ as "
+                              "experiment<N>")
     return parser.parse_args()
 
 
@@ -433,8 +439,14 @@ def train():
             "the latter starts fine-tuning with a fresh state."
         )
 
-    experiment_num = get_next_experiment_number()
-    experiment_name = f"experiment{experiment_num}"
+    if args.run_name:
+        experiment_name = args.run_name
+    else:
+        experiment_num = get_next_experiment_number()
+        experiment_name = f"experiment{experiment_num}"
+
+    print(f"Run name: {experiment_name}")
+
     writer = SummaryWriter(log_dir=f"runs/{experiment_name}")
 
     os.makedirs("results", exist_ok=True)
