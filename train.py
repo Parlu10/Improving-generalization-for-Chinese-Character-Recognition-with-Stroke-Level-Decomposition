@@ -9,10 +9,11 @@ from datasets.stroke_dataset import (
     StrokeDataset,
     build_char2stroke,
     build_char_id_mapping,
-    filter_valid_samples
+    filter_valid_samples,
+    load_stroke_file
 )
 from datasets.transforms import ResizeWithPadding
-from datasets.generate_synthetic_samples import build_synthetic_samples
+from datasets.generate_synthetic_samples import build_synthetic_samples, synthetic_charset
 from models.image_to_feature_encoder import Image2FeatureEncoder
 from models.feature_to_stroke_decoder import (
     FeatureToStrokeDecoder,
@@ -35,7 +36,7 @@ import time
 from datetime import datetime
 
 
-def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, synthetic_cfg):
+def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, char2id, synthetic_cfg):
     """
     Costruisce il pool di sample sintetici usato per il training.
 
@@ -44,8 +45,17 @@ def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, synthe
       numpy 2D uint8) dalla cartella data/, senza rigenerarlo a ogni run
     - fonts: renderizza i caratteri con i font indicati in synthetic.fonts
 
-    Restituisce (samples, meta), dove meta viene salvato nel checkpoint
-    insieme a synthetic_config per tracciare la provenienza del pool.
+    Se synthetic.extra_stroke_file e' impostato, il charset del pool e'
+    esteso con i caratteri di quel file (meno val/test, meno stroke troppo
+    lunghe, meno glifi assenti nei font): vengono allora costruite le mappe
+    estese (char2stroke_syn, char2id_syn) da usare SOLO dal dataset sintetico.
+    Gli id dei caratteri reali restano invariati: gli id extra sono appesi
+    in coda, per non rompere la corrispondenza con inference.py/baseline,
+    che ricostruiscono char2id dai soli dati reali.
+
+    Restituisce (samples, meta, char2stroke_syn, char2id_syn), dove meta
+    viene salvato nel checkpoint insieme a synthetic_config per tracciare
+    la provenienza del pool.
     """
 
     prebuilt_file = getattr(synthetic_cfg, "prebuilt_file", None)
@@ -53,22 +63,60 @@ def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, synthe
     if prebuilt_file == "null" or prebuilt_file == "":
         prebuilt_file = None
 
+    extra_stroke_file = getattr(synthetic_cfg, "extra_stroke_file", None)
+
+    if extra_stroke_file == "null" or extra_stroke_file == "":
+        extra_stroke_file = None
+
+    charset = None
+    char2stroke_syn = dict(char2stroke)
+    char2id_syn = dict(char2id)
+
+    if extra_stroke_file:
+        charset = synthetic_charset(
+            extra_stroke_file,
+            val_chars,
+            test_chars,
+            synthetic_cfg.max_stroke_len,
+            vars(synthetic_cfg.fonts),
+        )
+
+        extra_strokes = load_stroke_file(extra_stroke_file)
+        for char in charset:
+            char2stroke_syn[char] = extra_strokes[char]
+
+        for char in sorted(set(charset) - set(char2id)):
+            char2id_syn[char] = len(char2id_syn)
+
+        missing_train = sorted(set(train_chars) - set(charset))
+        if missing_train:
+            print(f"WARNING: {len(missing_train)} train chars missing from synthetic charset, "
+                  f"first: {missing_train[:5]}")
+
+        meta_extra = {"extra_stroke_file": extra_stroke_file, "charset_size": len(charset)}
+    else:
+        meta_extra = {}
+
+    render_chars = charset if charset is not None else train_chars
+
     if prebuilt_file:
         samples = load_samples(os.path.basename(prebuilt_file))
         meta = {
             "source": "prebuilt",
             "prebuilt_file": prebuilt_file,
+            **meta_extra,
         }
     else:
         samples = build_synthetic_samples(
-            train_chars,
-            char2stroke,
+            render_chars,
+            char2stroke_syn,
             vars(synthetic_cfg.fonts),
             synthetic_cfg.render_canvas_size
         )
         meta = {
             "source": "fonts",
             "fonts": list(vars(synthetic_cfg.fonts).keys()),
+            **meta_extra,
         }
 
     pool_chars = set(s["tag_code"] for s in samples)
@@ -77,10 +125,20 @@ def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, synthe
     assert pool_chars.isdisjoint(val_chars), "Leakage: synthetic characters in val_chars"
     assert pool_chars.isdisjoint(test_chars), "Leakage: synthetic characters in test_chars"
 
-    print(f"Synthetic source: {meta['source']} | "
-          f"pool: {len(samples)} samples | {len(pool_chars)} chars")
+    if charset is not None:
+        missing = sorted(set(charset) - pool_chars)
+        extra = sorted(pool_chars - set(charset))
+        assert not missing and not extra, (
+            f"Prebuilt pool does not match synthetic.extra_stroke_file charset "
+            f"({len(missing)} missing, {len(extra)} unexpected, first missing: {missing[:5]}). "
+            f"Regenerate it with: python -m datasets.generate_synthetic_samples"
+        )
 
-    return samples, meta
+    print(f"Synthetic source: {meta['source']} | "
+          f"pool: {len(samples)} samples | {len(pool_chars)} chars | "
+          f"char2id_syn: {len(char2id_syn)} classes")
+
+    return samples, meta, char2stroke_syn, char2id_syn
 
 
 def build_decoder_sequences(strokes):
@@ -276,8 +334,8 @@ def train():
 
     elif train_mode == "mixed":
 
-        synthetic_samples, synthetic_meta = build_synthetic_pool(
-            train_chars, val_chars, test_chars, char2stroke, synthetic_cfg
+        synthetic_samples, synthetic_meta, char2stroke_syn, char2id_syn = build_synthetic_pool(
+            train_chars, val_chars, test_chars, char2stroke, char2id, synthetic_cfg
         )
 
         synthetic_transform = ResizeWithPadding.get_synthetic_transform(
@@ -286,14 +344,15 @@ def train():
 
         synthetic_dataset = StrokeDataset(
             synthetic_samples,
-            char2id,
-            char2stroke,
+            char2id_syn,
+            char2stroke_syn,
             transform=synthetic_transform
         )
     
         print(f"\n===== SYNTHETIC DATA MIXING ACTIVE =====")
         print(f"Synthetic source     : {synthetic_meta['source']}")
         print(f"Synthetic pool       : {len(synthetic_samples)} samples")
+        print(f"Synthetic classes    : {len(char2id_syn)}")
         print(f"Synthetic ratio     : {synthetic_cfg.ratio}")
     
         combined_dataset = ConcatDataset([train_dataset, synthetic_dataset])
@@ -318,14 +377,14 @@ def train():
         lambda_weight = 0.0
 
     elif train_mode == "synthetic":
-        synthetic_samples, synthetic_meta = build_synthetic_pool(
-            train_chars, val_chars, test_chars, char2stroke, synthetic_cfg
+        synthetic_samples, synthetic_meta, char2stroke_syn, char2id_syn = build_synthetic_pool(
+            train_chars, val_chars, test_chars, char2stroke, char2id, synthetic_cfg
         )
 
         synthetic_transform = ResizeWithPadding.get_synthetic_transform(
             img_size
         )
-        active_dataset = StrokeDataset(synthetic_samples, char2id, char2stroke, synthetic_transform)
+        active_dataset = StrokeDataset(synthetic_samples, char2id_syn, char2stroke_syn, synthetic_transform)
 
         train_sampler = OversampledRandomSampler(
             dataset_len=len(active_dataset),
