@@ -218,3 +218,4 @@ analysis_results/*
 !analysis_results/.gitkeep
 *.pt
 tune_results/
+data/synthetic_wide.pkl
