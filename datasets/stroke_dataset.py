@@ -33,18 +33,10 @@ class StrokeDataset(Dataset):
 
         return image, torch.tensor(stroke_seq, dtype=torch.long), char_id
 
-def build_char2stroke(
-    samples,
-    stroke_filename="decompose-stroke-3755.txt"
-):
-    hwdb_chars = set(sample["tag_code"] for sample in samples)
-
-    base_path = os.path.dirname(os.path.abspath(__file__))
-    stroke_path = os.path.join(base_path, '..', 'data', stroke_filename)
-
+def load_stroke_file(path):
     char2stroke_full = {}
 
-    with open(stroke_path, 'r', encoding='utf-8') as f:
+    with open(path, 'r', encoding='utf-8') as f:
         for line in f:
             line = line.strip()
             if not line:
@@ -56,6 +48,19 @@ def build_char2stroke(
 
             stroke_seq = [int(s) for s in stroke_str]
             char2stroke_full[char] = stroke_seq
+
+    return char2stroke_full
+
+def build_char2stroke(
+    samples,
+    stroke_filename="decompose-stroke-3755.txt"
+):
+    hwdb_chars = set(sample["tag_code"] for sample in samples)
+
+    base_path = os.path.dirname(os.path.abspath(__file__))
+    stroke_path = os.path.join(base_path, '..', 'data', stroke_filename)
+
+    char2stroke_full = load_stroke_file(stroke_path)
 
     # Intersection
     # Notice that this is conceptually a different operation than the one 
