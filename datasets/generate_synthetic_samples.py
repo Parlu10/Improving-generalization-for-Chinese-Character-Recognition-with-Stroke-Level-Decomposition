@@ -12,7 +12,7 @@ SIMFANG_PATH = "data/simfang.ttf"
 OUTPUT_FILE = "data/synthetic_samples.pkl"
 
 def font_coverage(font_path):
-    font = TTFont(font_path, lazy=True)
+    font = TTFont(font_path, lazy=True, fontNumber=0)
     codepoints = set(font.getBestCmap().keys())
     font.close()
     return codepoints
