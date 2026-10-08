@@ -111,8 +111,8 @@ def main():
         support_features = pickle.load(f)
 
     for char in support_features:
-        support_features[char]["simsun"] = support_features[char]["simsun"].to(device)
-        support_features[char]["simfang"] = support_features[char]["simfang"].to(device)
+        for font_name in support_features[char]:
+            support_features[char][font_name] = support_features[char][font_name].to(device)
 
     # mapping char → index
     #char2idx = {c: i for i, c in enumerate(ambiguous_chars)}
@@ -248,12 +248,10 @@ def main():
                     scores = []
 
                     for c in chars:
-                        feat1 = support_features[c]["simsun"]
-                        feat2 = support_features[c]["simfang"]
-                    
-                        s1 = torch.dot(F_input, feat1)     
-                        s2 = torch.dot(F_input, feat2)
-                        score = (s1 + s2) / 2
+                        s = torch.zeros((), device=device)
+                        for font_name in support_features[c]:
+                            s = s + torch.dot(F_input, support_features[c][font_name])
+                        score = s / len(support_features[c])
                         scores.append(score)
                     
                     scores = torch.stack(scores)           

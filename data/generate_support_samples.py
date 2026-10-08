@@ -27,8 +27,6 @@ from utils.load_config import load_config
 
 #CHECKPOINT = "experiment12_epoch1.pt"
 
-SIMSUN_PATH = "data/simsun.ttf"
-SIMFANG_PATH = "data/simfang.ttf"
 OUTPUT_FILE = "support_features.pkl"
 
 
@@ -111,7 +109,9 @@ def main():
     print("Device:", device)
 
     cfg_data = load_config("configs/data.yaml")
+    cfg_model = load_config("configs/model.yaml")
     img_size = cfg_data.data.img_size
+    fonts = vars(cfg_model.synthetic.fonts)
 
     encoder = load_encoder(device, args.checkpoint)
     samples = load_samples()
@@ -131,16 +131,12 @@ def main():
 
     for i, char in enumerate(sorted(ambiguous_chars)):
         try:
-            img_simsun = render_char(char, SIMSUN_PATH, img_size=img_size)
-            img_simfang = render_char(char, SIMFANG_PATH, img_size=img_size)
+            feats = {}
+            for font_name, font_path in fonts.items():
+                img = render_char(char, font_path, img_size=img_size)
+                feats[font_name] = extract_feature(encoder, img, device)
 
-            feat_simsun = extract_feature(encoder, img_simsun, device)
-            feat_simfang = extract_feature(encoder, img_simfang, device)
-
-            support_features[char] = {
-                "simsun": feat_simsun,
-                "simfang": feat_simfang
-            }
+            support_features[char] = feats
 
         except Exception as e:
             print(f"Error with '{char}':", e)

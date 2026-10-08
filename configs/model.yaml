@@ -41,3 +41,5 @@ synthetic:
   fonts:
     simsun: "data/simsun.ttf"
     simfang: "data/simfang.ttf"
+    yahei: "data/msyh.ttc"
+    wenkai: "data/lxgw-wenkai-gb.ttf"
