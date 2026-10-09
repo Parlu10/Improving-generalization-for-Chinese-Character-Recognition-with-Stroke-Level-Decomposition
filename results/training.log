@@ -282,3 +282,21 @@
 [2026-10-07 06:27:27] Epoch 2 | Train Loss: 0.5178 | Val Loss: 0.6890 | Real SeqAcc: 0.5586 | Real ValCER: 0.1187
 [2026-10-07 06:27:27] --> CER did not improve (0.1187 >= 0.1170), checkpoint not saved.
 [2026-10-07 06:27:27] Training finished - total duration: 3h 11m 26s
+[2026-10-08 22:37:16] Training started (experiment122, device: cuda)
+[2026-10-08 23:28:08] Epoch 1 | Train Loss: 0.7050 | Val Loss: 1.8466 | Real SeqAcc: 0.0251 | Real ValCER: 0.5595
+[2026-10-08 23:28:08] --> Saving checkpoint...
+[2026-10-09 00:19:03] Epoch 2 | Train Loss: 0.5089 | Val Loss: 1.7469 | Real SeqAcc: 0.0392 | Real ValCER: 0.5079
+[2026-10-09 00:19:03] --> Saving checkpoint...
+[2026-10-09 01:10:09] Epoch 3 | Train Loss: 0.4917 | Val Loss: 1.8458 | Real SeqAcc: 0.0359 | Real ValCER: 0.5218
+[2026-10-09 01:10:09] --> CER did not improve (0.5218 >= 0.5079), checkpoint not saved.
+[2026-10-09 02:01:15] Epoch 4 | Train Loss: 0.4849 | Val Loss: 1.7171 | Real SeqAcc: 0.0470 | Real ValCER: 0.4789
+[2026-10-09 02:01:15] --> Saving checkpoint...
+[2026-10-09 02:52:40] Epoch 5 | Train Loss: 0.4809 | Val Loss: 1.6179 | Real SeqAcc: 0.0510 | Real ValCER: 0.4767
+[2026-10-09 02:52:40] --> Saving checkpoint...
+[2026-10-09 02:52:41] Training finished - total duration: 4h 15m 25s
+[2026-10-09 02:52:53] Training started (experiment122_phaseB, device: cuda)
+[2026-10-09 04:28:34] Epoch 1 | Train Loss: 0.6247 | Val Loss: 0.6699 | Real SeqAcc: 0.5837 | Real ValCER: 0.1146
+[2026-10-09 04:28:34] --> Saving checkpoint...
+[2026-10-09 06:04:19] Epoch 2 | Train Loss: 0.5150 | Val Loss: 0.6871 | Real SeqAcc: 0.5629 | Real ValCER: 0.1213
+[2026-10-09 06:04:19] --> CER did not improve (0.1213 >= 0.1146), checkpoint not saved.
+[2026-10-09 06:04:19] Training finished - total duration: 3h 11m 26s
