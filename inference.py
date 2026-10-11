@@ -114,6 +114,16 @@ def main():
         for font_name in support_features[char]:
             support_features[char][font_name] = support_features[char][font_name].to(device)
 
+    # Select a single font for resolving ambiguous candidates
+    ref_font = cfg_model.inference.ambiguous.support_font
+    if support_features:
+        first = next(iter(support_features))
+        available = list(support_features[first].keys())
+        if ref_font not in available:
+            raise ValueError(
+                f"support_font '{ref_font}' not found in support_features.pkl. Available: {available}"
+            )
+
     # mapping char → index
     #char2idx = {c: i for i, c in enumerate(ambiguous_chars)}
     #idx2char = {i: c for c, i in char2idx.items()}
@@ -248,13 +258,10 @@ def main():
                     scores = []
 
                     for c in chars:
-                        s = torch.zeros((), device=device)
-                        for font_name in support_features[c]:
-                            s = s + torch.dot(F_input, support_features[c][font_name])
-                        score = s / len(support_features[c])
-                        scores.append(score)
-                    
-                    scores = torch.stack(scores)           
+                        f_c = support_features[c][ref_font]
+                        scores.append(torch.dot(F_input, f_c))
+
+                    scores = torch.stack(scores)
                     best_idx = scores.argmax().item()
                     final_char = chars[best_idx]
 

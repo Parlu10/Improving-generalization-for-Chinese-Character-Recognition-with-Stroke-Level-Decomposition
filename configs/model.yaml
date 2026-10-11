@@ -43,3 +43,7 @@ synthetic:
     simfang: "data/simfang.ttf"
     yahei: "data/msyh.ttc"
     wenkai: "data/lxgw-wenkai-gb.ttf"
+
+inference:
+  ambiguous:
+    support_font: simsun  # options: simsun, simfang, yahei, wenkai
