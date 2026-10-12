@@ -46,5 +46,5 @@ synthetic:
 
 inference:
   ambiguous:
-    support_font: simsun  # options: simsun, simfang, yahei, wenkai
-    support_fonts: [simsun, yahei]  # subset di synthetic.fonts per support_features.pkl; null/omesso = tutti
+    support_font: simfang  # options: simsun, simfang, yahei, wenkai
+    support_fonts: [simsun, simfang]  # subset di synthetic.fonts per support_features.pkl; null/omesso = tutti
