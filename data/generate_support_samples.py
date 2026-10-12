@@ -113,6 +113,12 @@ def main():
     img_size = cfg_data.data.img_size
     fonts = vars(cfg_model.synthetic.fonts)
 
+    selected_fonts = vars(cfg_model.inference.ambiguous).get("support_fonts")
+    if selected_fonts:
+        fonts = {n: p for n, p in fonts.items() if n in selected_fonts}
+
+    print("Font usati:", list(fonts.keys()))
+
     encoder = load_encoder(device, args.checkpoint)
     samples = load_samples()
     char2stroke = build_char2stroke(samples)
