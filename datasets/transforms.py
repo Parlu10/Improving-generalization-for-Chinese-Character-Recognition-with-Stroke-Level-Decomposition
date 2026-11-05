@@ -87,6 +87,8 @@ class ResizeWithPadding:
             ),
             transforms.Grayscale(num_output_channels=num_channels),
             transforms.ToTensor(),
+            PhotometricJitter(noise_std=0.08, contrast_range=(0.6, 1.4),
+                brightness_range=(-0.2, 0.2), p=0.5),
             transforms.Normalize(mean=[0.5]*num_channels, std=[0.5]*num_channels),
         ])
 
