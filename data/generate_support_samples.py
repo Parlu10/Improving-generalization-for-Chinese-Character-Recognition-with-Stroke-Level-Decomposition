@@ -50,21 +50,44 @@ def load_encoder(device, checkpoint_path):
 # RENDER CHARACTER
 # ------------------------
 
-def render_char(char, font_path, img_size=32):
-    img = Image.new("L", (img_size, img_size), color=255)
+def render_char(char, font_path, img_size=32, margin=0.05, work_scale=4):
+    """
+    Render `char` so that its ink always fits the canvas (no clipping, any font).
+
+    1. Draw on a large working canvas with generous padding, so the glyph can
+       never be cut by the border whatever the font metrics are.
+    2. Crop to the tight bounding box of the ink.
+    3. Fit the longest side to img_size * (1 - 2 * margin), keep the aspect
+       ratio and centre it (same logic as ResizeWithPadding on real images).
+    """
+    work_size = img_size * work_scale
+    pad = work_size // 2
+    canvas_size = work_size + 2 * pad
+
+    img = Image.new("L", (canvas_size, canvas_size), color=255)
     draw = ImageDraw.Draw(img)
-    font = ImageFont.truetype(font_path, img_size)
-    bbox = draw.textbbox((0, 0), char, font=font)
+    font = ImageFont.truetype(font_path, work_size)
+    draw.text((pad, pad), char, fill=0, font=font)
 
-    w = bbox[2] - bbox[0]
-    h = bbox[3] - bbox[1]
+    # tight bounding box of every pixel that is not pure background
+    ink = img.point(lambda p: 255 if p < 250 else 0)
+    bbox = ink.getbbox()
+    if bbox is None:
+        raise ValueError(f"empty glyph for {char!r} in {font_path}")
+    glyph = img.crop(bbox)
 
-    x = (img_size - w) // 2
-    y = (img_size - h) // 2
-    
-    draw.text((x, y), char, fill=0, font=font)
-    return np.array(img)
+    # fit the longest side, keeping the aspect ratio
+    target = int(round(img_size * (1 - 2 * margin)))
+    w, h = glyph.size
+    scale = target / max(w, h)
+    new_w = max(1, int(round(w * scale)))
+    new_h = max(1, int(round(h * scale)))
+    glyph = glyph.resize((new_w, new_h), Image.LANCZOS)
 
+    out = Image.new("L", (img_size, img_size), color=255)
+    out.paste(glyph, ((img_size - new_w) // 2, (img_size - new_h) // 2))
+
+    return np.array(out)
 
 # ------------------------
 # EXTRACT FEATURE
