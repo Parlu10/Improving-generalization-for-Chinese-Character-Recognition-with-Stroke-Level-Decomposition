@@ -58,7 +58,7 @@ class ResizeWithPadding:
         if augment:
             transform_list.extend([
                 transforms.RandomAffine(
-                    degrees=0, translate=(0.05, 0.05), scale=(0.9, 1.1), shear=0, fill=255)
+                    degrees=0, translate=(0.05, 0.05), scale=(0.9, 1), shear=0, fill=255)
             ])
 
         transform_list.append(ResizeWithPadding(img_size))
@@ -78,7 +78,7 @@ class ResizeWithPadding:
         return transforms.Compose([
             transforms.ElasticTransform(alpha=8.0, sigma=6.0),
             transforms.RandomAffine(
-                degrees=2, translate=(0.08, 0.08), scale=(0.85, 1.15), shear=2, fill=255
+                degrees=2, translate=(0.08, 0.08), scale=(0.80, 1), shear=2, fill=255
             ),
             ResizeWithPadding(img_size),
             transforms.RandomApply(
@@ -118,11 +118,10 @@ class StrokeWidthJitter:
 
         return img
 
-#NOT USED
 class PhotometricJitter:
     """
-    Perturbazioni di intensità che simulano variabilità di acquisizione/scansione,
-    senza toccare la geometria del tratto.
+    Intensity perturbations that simulate acquisition/scanning variability, 
+    without affecting the geometry of the strokes.
     """
     def __init__(self, noise_std=0.05, contrast_range=(0.7, 1.3),
                  brightness_range=(-0.15, 0.15), p=0.5):
