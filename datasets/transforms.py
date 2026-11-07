@@ -82,7 +82,7 @@ class ResizeWithPadding:
             ),
             ResizeWithPadding(img_size),
             transforms.RandomApply(
-                [transforms.GaussianBlur(kernel_size=3, sigma=(0.1, 0.8))],
+                [transforms.GaussianBlur(kernel_size=3, sigma=(0.1, 0.5))],
                 p=0.4
             ),
             transforms.Grayscale(num_output_channels=num_channels),
