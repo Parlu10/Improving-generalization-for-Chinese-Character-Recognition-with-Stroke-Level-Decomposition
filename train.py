@@ -24,7 +24,7 @@ from utils.confusable_pairs import build_train_confusable_pairs, summarize_confu
 from utils.samplers import OversampledRandomSampler, PKBatchSampler, MixedBatchSampler
 from utils.experiment_helper import get_next_experiment_number
 from utils.load_config import load_config
-from utils.split import load_or_create_split
+from utils.split import load_or_create_split, get_split_path
 from utils.collate import collate_fn
 from utils.constants import PAD, EOS, SOS, VOCAB_SIZE
 import argparse
@@ -241,14 +241,17 @@ def train():
     char2id, _ = build_char_id_mapping(char2stroke)
     valid_samples = filter_valid_samples(samples, char2stroke)
 
-    split_path = cfg_data.split.split_path
+    split_path = get_split_path(cfg_data)
 
     train_chars, val_chars, test_chars = load_or_create_split(
         valid_samples,
         split_path,
         train_ratio=cfg_data.split.train_ratio,
         val_ratio=cfg_data.split.val_ratio,
-        seed=seed
+        seed=seed,
+        mode=cfg_data.split.mode,
+        m=getattr(cfg_data.split.paper, "m", None) if cfg_data.split.mode == "paper" else None,
+        test_size=cfg_data.split.paper.test_size if cfg_data.split.mode == "paper" else 1000,
     )
 
     train_samples = [

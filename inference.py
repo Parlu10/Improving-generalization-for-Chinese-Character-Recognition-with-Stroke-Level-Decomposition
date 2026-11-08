@@ -21,7 +21,7 @@ from datasets.transforms import ResizeWithPadding
 from models.image_to_feature_encoder import Image2FeatureEncoder
 from models.feature_to_stroke_decoder import FeatureToStrokeDecoder
 from utils.load_config import load_config
-from utils.split import load_split
+from utils.split import load_split, get_split_path
 from utils.collate import collate_fn
 from utils.results_logger import (
     save_inference_summary,
@@ -134,7 +134,7 @@ def main():
     #    for c in ambiguous_chars
     #]).to(device)
 
-    _, _, test_classes = load_split(cfg_data.split.split_path)
+    _, _, test_classes = load_split(get_split_path(cfg_data))
 
     test_samples = [
         s for s in samples
