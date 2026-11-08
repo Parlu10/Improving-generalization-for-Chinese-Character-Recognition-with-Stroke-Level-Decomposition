@@ -101,7 +101,9 @@ def main():
     data_dirs = [
         './data/HWDB1.0part1',
         './data/HWDB1.0part2',
-        './data/HWDB1.0part3'
+        './data/HWDB1.0part3',
+        './data/Gnt1.1TrainPart1',
+        './data/Gnt1.1TrainPart2'
     ]
     
     # 2. Caricamento file
