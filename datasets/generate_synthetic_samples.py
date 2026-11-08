@@ -5,7 +5,7 @@ from fontTools.ttLib import TTFont
 from data.generate_support_samples import render_char
 from datasets.stroke_dataset import load_stroke_file
 from utils.load_config import load_config
-from utils.split import load_split
+from utils.split import load_split, get_split_path
 
 SIMSUN_PATH = "data/simsun.ttf"
 SIMFANG_PATH = "data/simfang.ttf"
@@ -107,7 +107,7 @@ def main():
 
     fonts = vars(syn.fonts)
 
-    train_chars, val_chars, test_chars = load_split(cfg_data.split.split_path)
+    train_chars, val_chars, test_chars = load_split(get_split_path(cfg_data))
 
     charset = synthetic_charset(
         syn.extra_stroke_file,
