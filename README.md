@@ -17,7 +17,15 @@ pip install -r requirements.txt
 
 ## Data
 
-The standard flow requires `data/samples_data.pkl` (~8 GB, handwritten HWDB dataset).
+The standard flow requires `data/samples_data.pkl` (~8 GB, handwritten dataset built
+from HWDB1.0 parts 1-3 and Gnt1.1 parts 1-2). To regenerate it from the raw `.gnt`
+files (must be run from inside `datasets/`, see the module docstring; it overwrites
+the existing pickle):
+
+```bash
+cd datasets && python hwdb_loader.py
+```
+
 The stroke decomposition file `data/decompose-stroke-3755.txt` and the train/val/test
 split `data/class_split.pt` are already in the repository; if `class_split.pt` is missing
 it is regenerated on the first training run.
