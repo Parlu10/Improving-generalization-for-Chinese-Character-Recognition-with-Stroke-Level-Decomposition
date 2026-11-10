@@ -17,3 +17,39 @@ def get_next_experiment_number(runs_dir="runs", prefix="experiment"):
             existing_numbers.append(int(match.group(1)))
 
     return max(existing_numbers, default=0) + 1
+
+def get_finetune_run_name(init_weights_from, runs_dir="runs"):
+    """
+    Nome per una run di fine-tuning partita da un checkpoint pretrained.
+
+    Schema: experiment{P}_ft{K}, dove P e' il numero del parent (estratto dal
+    basename del checkpoint) e K e' un contatore per-parent. Da uno stesso
+    pretrained si possono quindi fare piu' fine-tuning, ognuno con il proprio
+    K incrementale (experiment133_ft1, experiment133_ft2, ...).
+    """
+    basename = os.path.basename(init_weights_from)
+
+    parent_match = re.match(r"^experiment(\d+)", basename)
+    if not parent_match:
+        raise ValueError(
+            f"Impossibile derivare il nome della run di fine-tuning da "
+            f"'{init_weights_from}': il basename non inizia con 'experiment<N>'. "
+            f"Passa --run-name esplicitamente."
+        )
+
+    parent_num = parent_match.group(1)
+
+    # Contatore ft per-parent: esperimenti di altri parent (es. experiment13)
+    # non collidono perche' il numero parent e' letterale nel pattern.
+    pattern = re.compile(rf"^experiment{parent_num}_ft(\d+)$")
+
+    existing_ft = []
+    if os.path.exists(runs_dir):
+        for name in os.listdir(runs_dir):
+            match = pattern.match(name)
+            if match:
+                existing_ft.append(int(match.group(1)))
+
+    next_ft = max(existing_ft, default=0) + 1
+
+    return f"experiment{parent_num}_ft{next_ft}"

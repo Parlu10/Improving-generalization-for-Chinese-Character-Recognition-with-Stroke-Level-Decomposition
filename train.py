@@ -22,7 +22,7 @@ from models.feature_to_stroke_decoder import (
 from models.supcon_loss import SupConLoss
 from utils.confusable_pairs import build_train_confusable_pairs, summarize_confusable_pairs
 from utils.samplers import OversampledRandomSampler, PKBatchSampler, MixedBatchSampler
-from utils.experiment_helper import get_next_experiment_number
+from utils.experiment_helper import get_next_experiment_number, get_finetune_run_name
 from utils.load_config import load_config
 from utils.split import load_or_create_split, get_split_path
 from utils.collate import collate_fn
@@ -501,8 +501,14 @@ def train():
             "the latter starts fine-tuning with a fresh state."
         )
 
+    # Priorita' del nome run: --run-name esplicito > derivazione da
+    # init_weights_from (experiment{P}_ft{K}, contatore per-parent) >
+    # contatore flat globale (experiment{N}).
     if args.run_name:
         experiment_name = args.run_name
+    elif init_weights_from:
+        experiment_name = get_finetune_run_name(init_weights_from)
+        print(f"Fine-tuning run name (derivato da {init_weights_from}): {experiment_name}")
     else:
         experiment_num = get_next_experiment_number()
         experiment_name = f"experiment{experiment_num}"
