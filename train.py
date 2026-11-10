@@ -38,25 +38,26 @@ from datetime import datetime
 
 def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, char2id, synthetic_cfg):
     """
-    Costruisce il pool di sample sintetici usato per il training.
+    Build the synthetic sample pool used for training.
 
-    Due sorgenti, selezionate da synthetic.prebuilt_file in configs/model.yaml:
-    - prebuilt: carica un pool gia' generato (lista di dict {"tag_code", "image"},
-      numpy 2D uint8) dalla cartella data/, senza rigenerarlo a ogni run
-    - fonts: renderizza i caratteri con i font indicati in synthetic.fonts
+    Two sources, selected by synthetic.prebuilt_file in configs/model.yaml:
+    - prebuilt: load an already generated pool (list of {"tag_code", "image"}
+      dicts, 2D numpy uint8) from the data/ folder, without regenerating it at
+      every run
+    - fonts: render the characters with the fonts listed in synthetic.fonts
 
-    Se synthetic.extra_stroke_file e' impostato, il charset del pool e'
-    esteso con i caratteri di quel file (meno val/test, meno stroke troppo
-    lunghe, meno glifi assenti nei font): vengono allora costruite le mappe
-    estese (char2stroke_syn, char2id_syn) da usare SOLO dal dataset sintetico.
-    Gli id dei caratteri reali restano invariati: gli id extra sono appesi
-    in coda, per non rompere la corrispondenza con inference.py/baseline,
-    che ricostruiscono char2id dai soli dati reali.
+    If synthetic.extra_stroke_file is set, the pool charset is extended with
+    the characters of that file (minus val/test, minus strokes that are too
+    long, minus characters with no glyph in the fonts): the extended maps
+    (char2stroke_syn, char2id_syn) are then built to be used ONLY by the
+    synthetic dataset. The ids of the real characters stay unchanged: the
+    extra ids are appended at the end, to avoid breaking the correspondence
+    with inference.py/baseline, which rebuild char2id from real data only.
 
-    Restituisce (samples, meta, char2stroke_syn, char2id_syn, val_samples), dove meta
-    viene salvato nel checkpoint insieme a synthetic_config per tracciare la
-    provenienza del pool. val_samples sono i campioni sintetici delle classi
-    val (held-out dal training, usati per la validation del pretrain).
+    Returns (samples, meta, char2stroke_syn, char2id_syn, val_samples), where
+    meta is saved in the checkpoint together with synthetic_config to track
+    the provenance of the pool. val_samples are the synthetic samples of the
+    val classes (held out from training, used for pretraining validation).
     """
 
     prebuilt_file = getattr(synthetic_cfg, "prebuilt_file", None)
@@ -89,6 +90,14 @@ def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, char2i
         for char in sorted(set(charset) - set(char2id)):
             char2id_syn[char] = len(char2id_syn)
 
+        # val classes are excluded from the training charset, but the
+        # held-out validation dataset must be able to decode their strokes
+        # (they can be missing from real data, e.g. HWDB without Gnt1.1)
+        for char in sorted(set(val_chars) - set(char2id)):
+            if char in extra_strokes:
+                char2stroke_syn[char] = extra_strokes[char]
+                char2id_syn[char] = len(char2id_syn)
+
         missing_train = sorted(set(train_chars) - set(charset))
         if missing_train:
             print(f"WARNING: {len(missing_train)} train chars missing from synthetic charset, "
@@ -105,8 +114,8 @@ def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, char2i
     if prebuilt_file:
         pool = load_samples(os.path.basename(prebuilt_file))
 
-        # Le classi val sono held-out dal training del pool prebuilt: il file
-        # su disco resta completo (m-indipendente), il filtro e' a runtime.
+        # Val classes are held out from the prebuilt pool training: the file
+        # on disk stays complete (m-independent), the filter happens at runtime.
         if val_chars:
             val_samples = [s for s in pool if s["tag_code"] in val_chars]
             pool = [s for s in pool if s["tag_code"] not in val_chars]
@@ -262,18 +271,18 @@ def train():
     char2id, _ = build_char_id_mapping(char2stroke)
     valid_samples = filter_valid_samples(samples, char2stroke)
 
-    # CLI overrides per lo split: applicati prima di get_split_path(),
-    # cosi' gli esperimenti paper (mode/m) non richiedono edit dello yaml
+    # CLI overrides for the split: applied before get_split_path(),
+    # so paper experiments (mode/m) don't require editing the yaml
     if args.split_mode is not None:
         cfg_data.split.mode = args.split_mode
     if args.split_m is not None:
         if cfg_data.split.mode != "paper":
-            raise ValueError("--split-m richiede --split-mode paper")
+            raise ValueError("--split-m requires --split-mode paper")
         cfg_data.split.paper.m = args.split_m
 
-    # Il val_ratio e' unico per entrambe le modalita' di split: la scelta
-    # paper/random definisce le zone di classi, la validation e' ortogonale
-    # (--val-ratio 0 = nessun val set, es. fine-tuning del protocollo paper)
+    # val_ratio is unique for both split modes: the paper/random choice
+    # defines the class zones, validation is orthogonal
+    # (--val-ratio 0 = no val set, e.g. fine-tuning of the paper protocol)
     if args.val_ratio is not None:
         cfg_data.split.val_ratio = args.val_ratio
 
@@ -375,9 +384,9 @@ def train():
 
     elif train_mode == "mixed":
 
-        # le classi val restano fuori dal pool di training (held-out); la
-        # validation del mixed mode usa il val_dataset reale condiviso.
-        # Il quinto valore (val pool sintetico) e' ignorato.
+        # val classes stay out of the training pool (held out); mixed mode
+        # validation uses the shared real val_dataset.
+        # The fifth value (synthetic val pool) is ignored.
         synthetic_samples, synthetic_meta, char2stroke_syn, char2id_syn, _ = build_synthetic_pool(
             train_chars, val_chars, test_chars, char2stroke, char2id, synthetic_cfg
         )
@@ -430,9 +439,9 @@ def train():
         )
         active_dataset = StrokeDataset(synthetic_samples, char2id_syn, char2stroke_syn, synthetic_transform)
 
-        # Validation sintetica held-out: campioni delle classi val, mai visti
-        # nel training. Transform deterministica (stessa pipeline del val
-        # reale, senza augmentation sintetica).
+        # Synthetic held-out validation: samples of the val classes, never
+        # seen during training. Deterministic transform (same pipeline as the
+        # real val, without synthetic augmentation).
         if synthetic_val:
             val_dataset = StrokeDataset(
                 synthetic_val,
@@ -440,7 +449,7 @@ def train():
                 char2stroke_syn,
                 val_transform,
             )
-            print(f"Validation sintetica held-out: {len(val_dataset)} samples | "
+            print(f"Synthetic held-out validation: {len(val_dataset)} samples | "
                   f"{len(set(s['tag_code'] for s in synthetic_val))} classes")
 
         train_sampler = OversampledRandomSampler(
@@ -484,12 +493,12 @@ def train():
         **cuda_kwargs
     )
 
-    # Split senza validation set (val_ratio=0, es. fine-tuning paper): la
-    # validation viene saltata e il checkpoint salvato a ogni epoca,
-    # perche' non esiste un criterio di model selection.
+    # Split without a validation set (val_ratio=0, e.g. paper fine-tuning):
+    # validation is skipped and the checkpoint is saved at every epoch,
+    # because there is no model selection criterion.
     has_val = len(val_dataset) > 0
     if not has_val:
-        print("ATTENZIONE: nessun sample di validation -> checkpoint salvato a ogni epoca")
+        print("WARNING: no validation samples -> checkpoint saved at every epoch")
 
     encoder = Image2FeatureEncoder().to(device)
 
@@ -562,14 +571,14 @@ def train():
             "the latter starts fine-tuning with a fresh state."
         )
 
-    # Priorita' del nome run: --run-name esplicito > derivazione da
-    # init_weights_from (experiment{P}_ft{K}, contatore per-parent) >
-    # contatore flat globale (experiment{N}).
+    # Run name priority: explicit --run-name > derivation from
+    # init_weights_from (experiment{P}_ft{K}, per-parent counter) >
+    # global flat counter (experiment{N}).
     if args.run_name:
         experiment_name = args.run_name
     elif init_weights_from:
         experiment_name = get_finetune_run_name(init_weights_from)
-        print(f"Fine-tuning run name (derivato da {init_weights_from}): {experiment_name}")
+        print(f"Fine-tuning run name (derived from {init_weights_from}): {experiment_name}")
     else:
         experiment_num = get_next_experiment_number()
         experiment_name = f"experiment{experiment_num}"
@@ -659,7 +668,7 @@ def train():
                 f"lambda: {lambda_weight}",
             )
 
-        # Validation Set (saltata se lo split non ha val set)
+        # Validation set (skipped if the split has no val set)
 
         encoder.eval()
         decoder.eval()
@@ -738,11 +747,11 @@ def train():
             writer.add_scalar("CER", avg_val_cer, epoch)
 
         else:
-            print(f"Epoch {epoch+1} | Train Loss: {avg_loss:.4f} | (nessun val set)")
+            print(f"Epoch {epoch+1} | Train Loss: {avg_loss:.4f} | (no val set)")
 
             write_log_line(
                 train_log_file,
-                f"Epoch {epoch+1} | Train Loss: {avg_loss:.4f} | (nessun val set)",
+                f"Epoch {epoch+1} | Train Loss: {avg_loss:.4f} | (no val set)",
             )
 
         if avg_val_cer is None or avg_val_cer < best_val:
