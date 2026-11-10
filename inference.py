@@ -84,10 +84,22 @@ def main():
     parser.add_argument("--samples", type=str, default="samples_data.pkl",
                          help="Nome del file pkl in data/ da cui caricare i campioni "
                               "(es. samples_data.pkl, competition_samples.pkl)")
+    parser.add_argument("--split-mode", type=str, default=None,
+                         choices=["random", "paper"],
+                         help="Override split.mode in configs/data.yaml (random | paper)")
+    parser.add_argument("--split-m", type=int, default=None,
+                         help="Override split.paper.m in configs/data.yaml (only used in paper mode)")
     args = parser.parse_args()
 
     cfg_data = load_config("configs/data.yaml")
     cfg_model = load_config("configs/model.yaml")
+
+    if args.split_mode is not None:
+        cfg_data.split.mode = args.split_mode
+    if args.split_m is not None:
+        if cfg_data.split.mode != "paper":
+            raise ValueError("--split-m richiede --split-mode paper")
+        cfg_data.split.paper.m = args.split_m
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"device: {device}")

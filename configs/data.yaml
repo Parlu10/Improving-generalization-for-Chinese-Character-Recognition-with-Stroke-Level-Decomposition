@@ -10,3 +10,4 @@ split:
   paper:
     m: 1000              # one of 500, 1000, 1500, 2000, 2755
     test_size: 1000
+    val_ratio: 0         # 0 = no validation set (paper protocol), train on all first m classes

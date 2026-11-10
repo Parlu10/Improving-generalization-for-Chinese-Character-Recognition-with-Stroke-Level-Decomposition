@@ -191,6 +191,11 @@ def parse_args():
                               "(overrides optimizer.peak_lr)")
     parser.add_argument("--checkpoint-dir", type=str, default=".",
                          help="Directory in which to save checkpoints")
+    parser.add_argument("--split-mode", type=str, default=None,
+                         choices=["random", "paper"],
+                         help="Override split.mode in configs/data.yaml (random | paper)")
+    parser.add_argument("--split-m", type=int, default=None,
+                         help="Override split.paper.m in configs/data.yaml (only used in paper mode)")
     parser.add_argument("--run-name", type=str, default=None,
                          help="Name of the run, used for the TensorBoard dir in runs/ and for "
                               "the checkpoint file names. Default: auto-numbered from runs/ as "
@@ -241,13 +246,30 @@ def train():
     char2id, _ = build_char_id_mapping(char2stroke)
     valid_samples = filter_valid_samples(samples, char2stroke)
 
+    # CLI overrides per lo split: applicati prima di get_split_path(),
+    # cosi' gli esperimenti paper (mode/m) non richiedono edit dello yaml
+    if args.split_mode is not None:
+        cfg_data.split.mode = args.split_mode
+    if args.split_m is not None:
+        if cfg_data.split.mode != "paper":
+            raise ValueError("--split-m richiede --split-mode paper")
+        cfg_data.split.paper.m = args.split_m
+
     split_path = get_split_path(cfg_data)
+
+    # In paper mode il val_ratio è quello della sezione split.paper
+    # (il paper non ha validation set: default 0, train su tutte le prime m classi)
+    split_val_ratio = (
+        getattr(cfg_data.split.paper, "val_ratio", 0)
+        if cfg_data.split.mode == "paper"
+        else cfg_data.split.val_ratio
+    )
 
     train_chars, val_chars, test_chars = create_split(
         valid_samples,
         split_path,
         train_ratio=cfg_data.split.train_ratio,
-        val_ratio=cfg_data.split.val_ratio,
+        val_ratio=split_val_ratio,
         seed=seed,
         mode=cfg_data.split.mode,
         m=getattr(cfg_data.split.paper, "m", None) if cfg_data.split.mode == "paper" else None,
@@ -430,6 +452,13 @@ def train():
         **cuda_kwargs
     )
 
+    # Split senza validation set (es. paper mode con val_ratio=0): la
+    # validation viene saltata e il checkpoint salvato a ogni epoca,
+    # perche' non esiste un criterio di model selection.
+    has_val = len(val_dataset) > 0
+    if not has_val:
+        print("ATTENZIONE: nessun sample di validation -> checkpoint salvato a ogni epoca")
+
     encoder = Image2FeatureEncoder().to(device)
 
     decoder_kwargs = vars(cfg_model.decoder)
@@ -598,82 +627,95 @@ def train():
                 f"lambda: {lambda_weight}",
             )
 
-        # Validation Set
+        # Validation Set (saltata se lo split non ha val set)
 
         encoder.eval()
         decoder.eval()
 
-        val_loss = 0
-        total_val_edits = 0
-        total_val_tokens = 0
-        total_correct_sequences = 0
-        total_samples = 0
+        avg_val_cer = None
 
-        with torch.no_grad():
+        if has_val:
 
-            for images, strokes, _ in tqdm(val_loader, desc=f"Val {epoch+1}/{num_epochs}", leave=False):
+            val_loss = 0
+            total_val_edits = 0
+            total_val_tokens = 0
+            total_correct_sequences = 0
+            total_samples = 0
 
-                images = images.to(device)
-                strokes = strokes.to(device)
+            with torch.no_grad():
 
-                decoder_input, target = build_decoder_sequences(strokes)
-                features = encoder(images)
-                T = decoder_input.size(1)
-                tgt_mask = generate_square_subsequent_mask(T).to(device)
+                for images, strokes, _ in tqdm(val_loader, desc=f"Val {epoch+1}/{num_epochs}", leave=False):
 
-                logits = decoder(
-                    decoder_input,
-                    features,
-                    tgt_mask
-                )
+                    images = images.to(device)
+                    strokes = strokes.to(device)
 
-                loss = criterion(
-                    logits.reshape(-1, VOCAB_SIZE),
-                    target.reshape(-1)
-                )
+                    decoder_input, target = build_decoder_sequences(strokes)
+                    features = encoder(images)
+                    T = decoder_input.size(1)
+                    tgt_mask = generate_square_subsequent_mask(T).to(device)
 
-                val_loss += loss.item()
+                    logits = decoder(
+                        decoder_input,
+                        features,
+                        tgt_mask
+                    )
 
-                pred_sequences = decoder.generate(features, max_len=cfg_model.decoder.max_len)
+                    loss = criterion(
+                        logits.reshape(-1, VOCAB_SIZE),
+                        target.reshape(-1)
+                    )
 
-                for i in range(len(pred_sequences)):
-                    pred_seq = pred_sequences[i]
+                    val_loss += loss.item()
 
-                    true_seq = strokes[i].tolist()
-                    if PAD in true_seq:
-                        true_seq = true_seq[:true_seq.index(PAD)]
-                    if EOS in true_seq:
-                        true_seq = true_seq[:true_seq.index(EOS)]
-                    if SOS in true_seq:
-                        true_seq = [t for t in true_seq if t != SOS]
+                    pred_sequences = decoder.generate(features, max_len=cfg_model.decoder.max_len)
 
-                    ed = Levenshtein.distance(pred_seq, true_seq)
-                    total_val_edits += ed
-                    total_val_tokens += max(len(true_seq), 1)
+                    for i in range(len(pred_sequences)):
+                        pred_seq = pred_sequences[i]
 
-                    if pred_seq == true_seq:
-                        total_correct_sequences += 1
-                    total_samples += 1
+                        true_seq = strokes[i].tolist()
+                        if PAD in true_seq:
+                            true_seq = true_seq[:true_seq.index(PAD)]
+                        if EOS in true_seq:
+                            true_seq = true_seq[:true_seq.index(EOS)]
+                        if SOS in true_seq:
+                            true_seq = [t for t in true_seq if t != SOS]
 
-        avg_val_loss = val_loss / len(val_loader)
-        avg_val_seq_acc = total_correct_sequences / total_samples
-        avg_val_cer = total_val_edits / total_val_tokens
+                        ed = Levenshtein.distance(pred_seq, true_seq)
+                        total_val_edits += ed
+                        total_val_tokens += max(len(true_seq), 1)
 
-        print(f"Epoch {epoch+1} | Train Loss: {avg_loss:.4f} | Val Loss: {avg_val_loss:.4f} | Real SeqAcc: {avg_val_seq_acc:.4f} | Real ValCER: {avg_val_cer:.4f}")
-        print(f"[OPTUNA_EPOCH] {epoch+1} val_cer={avg_val_cer:.6f}")
+                        if pred_seq == true_seq:
+                            total_correct_sequences += 1
+                        total_samples += 1
 
-        write_log_line(
-            train_log_file,
-            f"Epoch {epoch+1} | Train Loss: {avg_loss:.4f} | Val Loss: {avg_val_loss:.4f} "
-            f"| Real SeqAcc: {avg_val_seq_acc:.4f} | Real ValCER: {avg_val_cer:.4f}",
-        )
+            avg_val_loss = val_loss / len(val_loader)
+            avg_val_seq_acc = total_correct_sequences / total_samples
+            avg_val_cer = total_val_edits / total_val_tokens
 
-        writer.add_scalar("Loss/Validation", avg_val_loss, epoch)
-        writer.add_scalar("Accuracy/Sequence", avg_val_seq_acc, epoch)
-        writer.add_scalar("CER", avg_val_cer, epoch)
+            print(f"Epoch {epoch+1} | Train Loss: {avg_loss:.4f} | Val Loss: {avg_val_loss:.4f} | Real SeqAcc: {avg_val_seq_acc:.4f} | Real ValCER: {avg_val_cer:.4f}")
+            print(f"[OPTUNA_EPOCH] {epoch+1} val_cer={avg_val_cer:.6f}")
 
-        if avg_val_cer < best_val:
-            best_val = avg_val_cer
+            write_log_line(
+                train_log_file,
+                f"Epoch {epoch+1} | Train Loss: {avg_loss:.4f} | Val Loss: {avg_val_loss:.4f} "
+                f"| Real SeqAcc: {avg_val_seq_acc:.4f} | Real ValCER: {avg_val_cer:.4f}",
+            )
+
+            writer.add_scalar("Loss/Validation", avg_val_loss, epoch)
+            writer.add_scalar("Accuracy/Sequence", avg_val_seq_acc, epoch)
+            writer.add_scalar("CER", avg_val_cer, epoch)
+
+        else:
+            print(f"Epoch {epoch+1} | Train Loss: {avg_loss:.4f} | (nessun val set)")
+
+            write_log_line(
+                train_log_file,
+                f"Epoch {epoch+1} | Train Loss: {avg_loss:.4f} | (nessun val set)",
+            )
+
+        if avg_val_cer is None or avg_val_cer < best_val:
+            if avg_val_cer is not None:
+                best_val = avg_val_cer
 
             print(f"--> Saving checkpoint...")
 
