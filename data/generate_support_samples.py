@@ -7,12 +7,10 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from datasets.pickle_utils import load_samples
 from datasets.stroke_dataset import (
-    build_char2stroke,
     build_lexicon,
     build_confusable_set,
-    filter_valid_samples
+    load_stroke_file
 )
 
 from models.image_to_feature_encoder import Image2FeatureEncoder
@@ -143,9 +141,11 @@ def main():
     print("Font usati:", list(fonts.keys()))
 
     encoder = load_encoder(device, args.checkpoint)
-    samples = load_samples()
-    char2stroke = build_char2stroke(samples)
-    samples = filter_valid_samples(samples, char2stroke)
+    # Il charset degli ambigui e' quello canonico delle 3.755 classi
+    # (file decompose), non quello derivato dai sample HWDB: cosi' anche i
+    # caratteri assenti da HWDB ma presenti nel test set ICDAR (es. 矽)
+    # ottengono le loro support features.
+    char2stroke = load_stroke_file("data/decompose-stroke-3755.txt")
     lexicon = build_lexicon(char2stroke)
     confusable = build_confusable_set(lexicon)
     ambiguous_chars = set()
