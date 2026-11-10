@@ -1,3 +1,4 @@
+import argparse
 import pickle
 
 from fontTools.ttLib import TTFont
@@ -5,7 +6,7 @@ from fontTools.ttLib import TTFont
 from data.generate_support_samples import render_char
 from datasets.stroke_dataset import load_stroke_file
 from utils.load_config import load_config
-from utils.split import load_split, get_split_path
+from utils.split import load_split, get_split_path, split_by_class_paper
 
 SIMSUN_PATH = "data/simsun.ttf"
 SIMFANG_PATH = "data/simfang.ttf"
@@ -19,12 +20,12 @@ def font_coverage(font_path):
 
 def synthetic_charset(stroke_file, val_chars, test_chars, max_stroke_len, fonts):
     """
-    Charset del pool sintetico da un decompose-stroke-*.txt.
+    Charset of the synthetic pool, from a decompose-stroke-*.txt file.
 
-    Regole:
-    - esclude i caratteri di val e test (no leakage)
-    - esclude le stroke piu' lunghe di max_stroke_len (= decoder.max_len - 1)
-    - esclude i caratteri che nessun font sa renderizzare
+    Rules:
+    - exclude val and test characters (no leakage)
+    - exclude strokes longer than max_stroke_len (= decoder.max_len - 1)
+    - exclude characters that no font can render
     """
     strokes = load_stroke_file(stroke_file)
     excluded = set(val_chars) | set(test_chars)
@@ -57,10 +58,10 @@ def synthetic_charset(stroke_file, val_chars, test_chars, max_stroke_len, fonts)
 
 def build_synthetic_samples(charset, char2stroke, fonts, render_canvas_size=64):
     """
-    Renderizza ogni carattere di `charset` con ogni font.
+    Render every character of `charset` with every font.
 
-    - charset deve gia' passare da synthetic_charset (split/len/font filters)
-    - le coppie (char, font) senza glifo vengono saltate
+    - charset must already pass synthetic_charset (split/len/font filters)
+    - (char, font) pairs without a glyph are skipped
     """
     charset = sorted(set(charset))
 
@@ -98,6 +99,13 @@ def build_synthetic_samples(charset, char2stroke, fonts, render_canvas_size=64):
     return samples
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--split-mode", type=str, default="random",
+                        choices=["random", "paper"],
+                        help="Classes excluded from the pool: val/test of the "
+                             "random split (random) or the paper test classes (paper)")
+    args = parser.parse_args()
+
     cfg_data = load_config("configs/data.yaml")
     cfg_model = load_config("configs/model.yaml")
     syn = cfg_model.synthetic
@@ -107,7 +115,17 @@ def main():
 
     fonts = vars(syn.fonts)
 
-    train_chars, val_chars, test_chars = load_split(get_split_path(cfg_data))
+    # In paper mode the only excluded classes are the last `test_size` ones of
+    # the canonical 3755 charset: the pool is the same for every m (the test
+    # set does not depend on m), so no --split-m is needed.
+    if args.split_mode == "paper":
+        train_chars, val_chars, test_chars = split_by_class_paper(
+            m=getattr(cfg_data.split.paper, "m", 1000),
+            test_size=cfg_data.split.paper.test_size,
+            val_ratio=getattr(cfg_data.split.paper, "val_ratio", 0),
+        )
+    else:
+        train_chars, val_chars, test_chars = load_split(get_split_path(cfg_data))
 
     charset = synthetic_charset(
         syn.extra_stroke_file,

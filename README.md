@@ -51,6 +51,26 @@ The test set is still filtered by the zero-shot `test_chars` of the split in
 `data/class_split.pt`. The GNT parsing shared by both loaders lives in
 `datasets/gnt_parser.py`.
 
+### Synthetic pretraining pool
+
+`data/synthetic_wide.pkl` is the pool of synthetic font-rendered samples used by
+`--train-mode synthetic`. It is built from the extended charset
+`data/decompose-stroke-27533.txt` (each character rendered with the fonts configured
+in `configs/model.yaml`) and excludes the evaluation classes, so that pretraining
+stays zero-shot:
+
+```bash
+python -m datasets.generate_synthetic_samples --split-mode paper
+```
+
+- `--split-mode paper`: excludes the last 1000 classes of the canonical 3755 charset
+  (the paper test set). The pool is the same for every m, because the test set does
+  not depend on m. Result: 26,188 classes, ~98k samples (~0.4 GB).
+- `--split-mode random` (default): excludes the val/test classes of the random split
+  stored in `data/class_split.pt`.
+- Characters with stroke sequences longer than `max_stroke_len` are dropped; the
+  script asserts that no pool class leaks into the excluded set.
+
 ## Configuration
 
 - `configs/data.yaml` — `img_size`, split ratios and seed (`split_path`)
