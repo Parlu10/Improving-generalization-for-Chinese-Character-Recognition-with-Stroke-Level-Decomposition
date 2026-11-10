@@ -3,11 +3,35 @@
 #   train = prime m classi delle 3755 canoniche (HWDB), m in {500,1000,1500,2000,2755}
 #   test  = ultime 1000 classi canoniche, campioni ICDAR (competition_samples.pkl)
 # Lo split viene ricalcolato a ogni run (create_split e' deterministico per seed).
+# Lo split paper non ha validation set: non esiste model selection sull'epoca,
+# quindi il default e' 1 epoca di training.
+#
+# Il training e' sempre un fine-tuning dal checkpoint di pretrain (train.py
+# gestisce LR ridotto = finetune_lr_scale x peak_lr e il naming
+# experiment{P}_ft{K} con contatore per-parent su runs/).
+#
+# Uso: ./run_paper_experiment.sh [M_VALUES] [EPOCHS] PRETRAIN_CKPT
+#   ./run_paper_experiment.sh "" "" checkpoints/paper_pretrain/experiment134_epoch3.pt   # tutti i 5 m, 1 epoca
+#   ./run_paper_experiment.sh 500 1 checkpoints/paper_pretrain/experiment134_epoch3.pt
+#   ./run_paper_experiment.sh "500 1000" 3 checkpoints/paper_pretrain/experiment134_epoch3.pt
 set -uo pipefail
 export PYTHONUNBUFFERED=1
 
-EPOCHS="${1:-2}"
-M_VALUES="${2:-500 1000 1500 2000 2755}"
+M_VALUES="${1:-500 1000 1500 2000 2755}"
+EPOCHS="${2:-1}"
+PRETRAIN_CKPT="${3:-}"
+
+if [ -z "$PRETRAIN_CKPT" ]; then
+    echo "Usage: $0 [M_VALUES] [EPOCHS] PRETRAIN_CKPT" >&2
+    echo "PRETRAIN_CKPT e' obbligatorio (checkpoint dal pretrain sintetico)" >&2
+    exit 1
+fi
+
+if [ ! -f "$PRETRAIN_CKPT" ]; then
+    echo "Checkpoint di pretrain non trovato: $PRETRAIN_CKPT" >&2
+    exit 1
+fi
+
 SAMPLES_FILE="competition_samples.pkl"
 
 FAIL_LOG="paper_failures.log"
@@ -29,6 +53,7 @@ for M in $M_VALUES; do
         --split-mode paper \
         --split-m "$M" \
         --num-epochs "$EPOCHS" \
+        --init-weights-from "$PRETRAIN_CKPT" \
         --checkpoint-dir "$CHECKPOINT_DIR"; then
         echo "=== Training m=$M FALLITO (continua col prossimo m) ===" >&2
         echo "m=$M training fallito" >> "$FAIL_LOG"
