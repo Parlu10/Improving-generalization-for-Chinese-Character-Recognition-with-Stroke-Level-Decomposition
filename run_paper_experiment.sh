@@ -3,8 +3,8 @@
 #   train = prime m classi delle 3755 canoniche (HWDB), m in {500,1000,1500,2000,2755}
 #   test  = ultime 1000 classi canoniche, campioni ICDAR (competition_samples.pkl)
 # Lo split viene ricalcolato a ogni run (create_split e' deterministico per seed).
-# Lo split paper non ha validation set: non esiste model selection sull'epoca,
-# quindi il default e' 1 epoca di training.
+# Lo fine-tuning non usa validation set (--val-ratio 0): non esiste model
+# selection sull'epoca, quindi il default e' 1 epoca di training.
 #
 # Il training e' sempre un fine-tuning dal checkpoint di pretrain (train.py
 # gestisce LR ridotto = finetune_lr_scale x peak_lr e il naming
@@ -52,6 +52,7 @@ for M in $M_VALUES; do
     if ! python train.py \
         --split-mode paper \
         --split-m "$M" \
+        --val-ratio 0 \
         --num-epochs "$EPOCHS" \
         --init-weights-from "$PRETRAIN_CKPT" \
         --checkpoint-dir "$CHECKPOINT_DIR"; then

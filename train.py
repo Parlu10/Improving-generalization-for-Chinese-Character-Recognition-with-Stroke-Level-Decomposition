@@ -53,9 +53,10 @@ def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, char2i
     in coda, per non rompere la corrispondenza con inference.py/baseline,
     che ricostruiscono char2id dai soli dati reali.
 
-    Restituisce (samples, meta, char2stroke_syn, char2id_syn), dove meta
-    viene salvato nel checkpoint insieme a synthetic_config per tracciare
-    la provenienza del pool.
+    Restituisce (samples, meta, char2stroke_syn, char2id_syn, val_samples), dove meta
+    viene salvato nel checkpoint insieme a synthetic_config per tracciare la
+    provenienza del pool. val_samples sono i campioni sintetici delle classi
+    val (held-out dal training, usati per la validation del pretrain).
     """
 
     prebuilt_file = getattr(synthetic_cfg, "prebuilt_file", None)
@@ -99,8 +100,20 @@ def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, char2i
 
     render_chars = charset if charset is not None else train_chars
 
+    val_samples = []
+
     if prebuilt_file:
-        samples = load_samples(os.path.basename(prebuilt_file))
+        pool = load_samples(os.path.basename(prebuilt_file))
+
+        # Le classi val sono held-out dal training del pool prebuilt: il file
+        # su disco resta completo (m-indipendente), il filtro e' a runtime.
+        if val_chars:
+            val_samples = [s for s in pool if s["tag_code"] in val_chars]
+            pool = [s for s in pool if s["tag_code"] not in val_chars]
+            print(f"Synthetic val pool (held-out): {len(val_samples)} samples | "
+                  f"{len(set(s['tag_code'] for s in val_samples))} classes")
+
+        samples = pool
         meta = {
             "source": "prebuilt",
             "prebuilt_file": prebuilt_file,
@@ -138,7 +151,7 @@ def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, char2i
           f"pool: {len(samples)} samples | {len(pool_chars)} chars | "
           f"char2id_syn: {len(char2id_syn)} classes")
 
-    return samples, meta, char2stroke_syn, char2id_syn
+    return samples, meta, char2stroke_syn, char2id_syn, val_samples
 
 
 def build_decoder_sequences(strokes):
@@ -196,6 +209,9 @@ def parse_args():
                          help="Override split.mode in configs/data.yaml (random | paper)")
     parser.add_argument("--split-m", type=int, default=None,
                          help="Override split.paper.m in configs/data.yaml (only used in paper mode)")
+    parser.add_argument("--val-ratio", type=float, default=None,
+                         help="Override split.val_ratio in configs/data.yaml (validation is "
+                              "independent of the split mode; 0 = no validation set)")
     parser.add_argument("--run-name", type=str, default=None,
                          help="Name of the run, used for the TensorBoard dir in runs/ and for "
                               "the checkpoint file names. Default: auto-numbered from runs/ as "
@@ -255,15 +271,15 @@ def train():
             raise ValueError("--split-m richiede --split-mode paper")
         cfg_data.split.paper.m = args.split_m
 
+    # Il val_ratio e' unico per entrambe le modalita' di split: la scelta
+    # paper/random definisce le zone di classi, la validation e' ortogonale
+    # (--val-ratio 0 = nessun val set, es. fine-tuning del protocollo paper)
+    if args.val_ratio is not None:
+        cfg_data.split.val_ratio = args.val_ratio
+
     split_path = get_split_path(cfg_data)
 
-    # In paper mode il val_ratio è quello della sezione split.paper
-    # (il paper non ha validation set: default 0, train su tutte le prime m classi)
-    split_val_ratio = (
-        getattr(cfg_data.split.paper, "val_ratio", 0)
-        if cfg_data.split.mode == "paper"
-        else cfg_data.split.val_ratio
-    )
+    split_val_ratio = cfg_data.split.val_ratio
 
     train_chars, val_chars, test_chars = create_split(
         valid_samples,
@@ -359,7 +375,10 @@ def train():
 
     elif train_mode == "mixed":
 
-        synthetic_samples, synthetic_meta, char2stroke_syn, char2id_syn = build_synthetic_pool(
+        # le classi val restano fuori dal pool di training (held-out); la
+        # validation del mixed mode usa il val_dataset reale condiviso.
+        # Il quinto valore (val pool sintetico) e' ignorato.
+        synthetic_samples, synthetic_meta, char2stroke_syn, char2id_syn, _ = build_synthetic_pool(
             train_chars, val_chars, test_chars, char2stroke, char2id, synthetic_cfg
         )
 
@@ -402,7 +421,7 @@ def train():
         lambda_weight = 0.0
 
     elif train_mode == "synthetic":
-        synthetic_samples, synthetic_meta, char2stroke_syn, char2id_syn = build_synthetic_pool(
+        synthetic_samples, synthetic_meta, char2stroke_syn, char2id_syn, synthetic_val = build_synthetic_pool(
             train_chars, val_chars, test_chars, char2stroke, char2id, synthetic_cfg
         )
 
@@ -410,6 +429,19 @@ def train():
             img_size
         )
         active_dataset = StrokeDataset(synthetic_samples, char2id_syn, char2stroke_syn, synthetic_transform)
+
+        # Validation sintetica held-out: campioni delle classi val, mai visti
+        # nel training. Transform deterministica (stessa pipeline del val
+        # reale, senza augmentation sintetica).
+        if synthetic_val:
+            val_dataset = StrokeDataset(
+                synthetic_val,
+                char2id_syn,
+                char2stroke_syn,
+                val_transform,
+            )
+            print(f"Validation sintetica held-out: {len(val_dataset)} samples | "
+                  f"{len(set(s['tag_code'] for s in synthetic_val))} classes")
 
         train_sampler = OversampledRandomSampler(
             dataset_len=len(active_dataset),
@@ -452,7 +484,7 @@ def train():
         **cuda_kwargs
     )
 
-    # Split senza validation set (es. paper mode con val_ratio=0): la
+    # Split senza validation set (val_ratio=0, es. fine-tuning paper): la
     # validation viene saltata e il checkpoint salvato a ogni epoca,
     # perche' non esiste un criterio di model selection.
     has_val = len(val_dataset) > 0

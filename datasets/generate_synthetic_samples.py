@@ -117,12 +117,14 @@ def main():
 
     # In paper mode the only excluded classes are the last `test_size` ones of
     # the canonical 3755 charset: the pool is the same for every m (the test
-    # set does not depend on m), so no --split-m is needed.
+    # set does not depend on m), so no --split-m is needed. val_ratio=0 keeps
+    # the on-disk pool complete: the held-out validation split happens at
+    # training time (build_synthetic_pool filters the val classes at runtime).
     if args.split_mode == "paper":
         train_chars, val_chars, test_chars = split_by_class_paper(
             m=getattr(cfg_data.split.paper, "m", 1000),
             test_size=cfg_data.split.paper.test_size,
-            val_ratio=getattr(cfg_data.split.paper, "val_ratio", 0),
+            val_ratio=0,
         )
     else:
         train_chars, val_chars, test_chars = load_split(get_split_path(cfg_data))
