@@ -24,7 +24,7 @@ from utils.confusable_pairs import build_train_confusable_pairs, summarize_confu
 from utils.samplers import OversampledRandomSampler, PKBatchSampler, MixedBatchSampler
 from utils.experiment_helper import get_next_experiment_number, get_finetune_run_name
 from utils.load_config import load_config
-from utils.split import load_or_create_split, get_split_path
+from utils.split import create_split, get_split_path
 from utils.collate import collate_fn
 from utils.constants import PAD, EOS, SOS, VOCAB_SIZE
 import argparse
@@ -243,7 +243,7 @@ def train():
 
     split_path = get_split_path(cfg_data)
 
-    train_chars, val_chars, test_chars = load_or_create_split(
+    train_chars, val_chars, test_chars = create_split(
         valid_samples,
         split_path,
         train_ratio=cfg_data.split.train_ratio,

@@ -4,7 +4,7 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 from models.zero_shot_baseline import ZeroShotBaseline
-from utils.split import load_or_create_split, split_by_class
+from utils.split import create_split, split_by_class
 from datasets.stroke_dataset import (
     StrokeDataset,
     build_char2stroke,
@@ -35,7 +35,7 @@ def main():
 
     split_path = cfg_data.split.split_path
 
-    train_chars, _ = load_or_create_split(
+    train_chars, _, _ = create_split(
         valid_samples,
         split_path,
         train_ratio=cfg_data.split.train_ratio,
