@@ -22,6 +22,27 @@ The stroke decomposition file `data/decompose-stroke-3755.txt` and the train/val
 split `data/class_split.pt` are already in the repository; if `class_split.pt` is missing
 it is regenerated on the first training run.
 
+### Competition dataset (test only)
+
+`data/competition-gnt/` (CASIA competition, 60 `.gnt` files, 224k samples, 3755 classes)
+is converted into an additional pickle, without replacing the existing datasets:
+
+```bash
+python -m datasets.competition_loader
+```
+
+This writes `data/competition_samples.pkl` (~1.4 GB, same schema as `samples_data.pkl`).
+It is meant for test-time evaluation only: it contains different writers on the same
+classes, all covered by the stroke decomposition file. Evaluate a checkpoint on it with:
+
+```bash
+python inference.py --checkpoint experimentN_epochX.pt --samples competition_samples.pkl
+```
+
+The test set is still filtered by the zero-shot `test_chars` of the split in
+`data/class_split.pt`. The GNT parsing shared by both loaders lives in
+`datasets/gnt_parser.py`.
+
 ## Configuration
 
 - `configs/data.yaml` — `img_size`, split ratios and seed (`split_path`)

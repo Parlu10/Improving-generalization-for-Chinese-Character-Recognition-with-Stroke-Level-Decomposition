@@ -81,6 +81,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint", type=str, required=True,
                          help="Path al checkpoint da valutare, es. checkpoints/experiment12_epoch3.pt")
+    parser.add_argument("--samples", type=str, default="samples_data.pkl",
+                         help="Nome del file pkl in data/ da cui caricare i campioni "
+                              "(es. samples_data.pkl, competition_samples.pkl)")
     args = parser.parse_args()
 
     cfg_data = load_config("configs/data.yaml")
@@ -91,7 +94,7 @@ def main():
 
     encoder, decoder = load_model(device, cfg_model, checkpoint_path=args.checkpoint)
 
-    samples = load_samples()
+    samples = load_samples(args.samples)
 
     char2stroke = build_char2stroke(samples)
     char2id, id2char = build_char_id_mapping(char2stroke)
