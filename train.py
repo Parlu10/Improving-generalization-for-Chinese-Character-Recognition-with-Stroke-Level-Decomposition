@@ -54,10 +54,11 @@ def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, char2i
     extra ids are appended at the end, to avoid breaking the correspondence
     with inference.py/baseline, which rebuild char2id from real data only.
 
-    Returns (samples, meta, char2stroke_syn, char2id_syn, val_samples), where
-    meta is saved in the checkpoint together with synthetic_config to track
-    the provenance of the pool. val_samples are the synthetic samples of the
-    val classes (held out from training, used for pretraining validation).
+    Returns (samples, meta, char2stroke_syn, char2id_syn), where meta is saved
+    in the checkpoint together with synthetic_config to track the provenance
+    of the pool. Val classes are filtered out of the training pool at runtime
+    (they are held out and validated on their real HWDB samples), so the file
+    on disk stays complete and m-independent.
     """
 
     prebuilt_file = getattr(synthetic_cfg, "prebuilt_file", None)
@@ -90,14 +91,6 @@ def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, char2i
         for char in sorted(set(charset) - set(char2id)):
             char2id_syn[char] = len(char2id_syn)
 
-        # val classes are excluded from the training charset, but the
-        # held-out validation dataset must be able to decode their strokes
-        # (they can be missing from real data, e.g. HWDB without Gnt1.1)
-        for char in sorted(set(val_chars) - set(char2id)):
-            if char in extra_strokes:
-                char2stroke_syn[char] = extra_strokes[char]
-                char2id_syn[char] = len(char2id_syn)
-
         missing_train = sorted(set(train_chars) - set(charset))
         if missing_train:
             print(f"WARNING: {len(missing_train)} train chars missing from synthetic charset, "
@@ -109,18 +102,16 @@ def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, char2i
 
     render_chars = charset if charset is not None else train_chars
 
-    val_samples = []
-
     if prebuilt_file:
         pool = load_samples(os.path.basename(prebuilt_file))
 
         # Val classes are held out from the prebuilt pool training: the file
         # on disk stays complete (m-independent), the filter happens at runtime.
         if val_chars:
-            val_samples = [s for s in pool if s["tag_code"] in val_chars]
+            held_out = [s for s in pool if s["tag_code"] in val_chars]
             pool = [s for s in pool if s["tag_code"] not in val_chars]
-            print(f"Synthetic val pool (held-out): {len(val_samples)} samples | "
-                  f"{len(set(s['tag_code'] for s in val_samples))} classes")
+            print(f"Synthetic pool held out {len(set(s['tag_code'] for s in held_out))} "
+                  f"val classes ({len(held_out)} samples)")
 
         samples = pool
         meta = {
@@ -160,7 +151,7 @@ def build_synthetic_pool(train_chars, val_chars, test_chars, char2stroke, char2i
           f"pool: {len(samples)} samples | {len(pool_chars)} chars | "
           f"char2id_syn: {len(char2id_syn)} classes")
 
-    return samples, meta, char2stroke_syn, char2id_syn, val_samples
+    return samples, meta, char2stroke_syn, char2id_syn
 
 
 def build_decoder_sequences(strokes):
@@ -386,8 +377,7 @@ def train():
 
         # val classes stay out of the training pool (held out); mixed mode
         # validation uses the shared real val_dataset.
-        # The fifth value (synthetic val pool) is ignored.
-        synthetic_samples, synthetic_meta, char2stroke_syn, char2id_syn, _ = build_synthetic_pool(
+        synthetic_samples, synthetic_meta, char2stroke_syn, char2id_syn = build_synthetic_pool(
             train_chars, val_chars, test_chars, char2stroke, char2id, synthetic_cfg
         )
 
@@ -430,7 +420,7 @@ def train():
         lambda_weight = 0.0
 
     elif train_mode == "synthetic":
-        synthetic_samples, synthetic_meta, char2stroke_syn, char2id_syn, synthetic_val = build_synthetic_pool(
+        synthetic_samples, synthetic_meta, char2stroke_syn, char2id_syn = build_synthetic_pool(
             train_chars, val_chars, test_chars, char2stroke, char2id, synthetic_cfg
         )
 
@@ -439,18 +429,10 @@ def train():
         )
         active_dataset = StrokeDataset(synthetic_samples, char2id_syn, char2stroke_syn, synthetic_transform)
 
-        # Synthetic held-out validation: samples of the val classes, never
-        # seen during training. Deterministic transform (same pipeline as the
-        # real val, without synthetic augmentation).
-        if synthetic_val:
-            val_dataset = StrokeDataset(
-                synthetic_val,
-                char2id_syn,
-                char2stroke_syn,
-                val_transform,
-            )
-            print(f"Synthetic held-out validation: {len(val_dataset)} samples | "
-                  f"{len(set(s['tag_code'] for s in synthetic_val))} classes")
+        # Validation stays on the real HWDB samples of the held-out val
+        # classes (zero-shot: they are excluded from the synthetic pool),
+        # because the target task distribution is what matters for model
+        # selection. val_dataset was already built above from val_samples.
 
         train_sampler = OversampledRandomSampler(
             dataset_len=len(active_dataset),
@@ -591,6 +573,14 @@ def train():
     train_start_time = time.time()
     train_log_file = open(os.path.join("results", "training.log"), "a")
     write_log_line(train_log_file, f"Training started ({experiment_name}, device: {device})")
+    if has_val:
+        val_class_count = len(set(s["tag_code"] for s in val_dataset.samples))
+        write_log_line(
+            train_log_file,
+            f"Validation set: {len(val_dataset)} samples | {val_class_count} classes",
+        )
+    else:
+        write_log_line(train_log_file, "Validation set: none")
 
     num_epochs = cfg_model.training.num_epochs
 
