@@ -531,3 +531,63 @@
 [2026-11-12 05:04:46] Epoch 1 | Train Loss: 0.6194 | (no val set)
 [2026-11-12 05:04:46] --> Saving checkpoint...
 [2026-11-12 05:04:47] Training finished - total duration: 1h 25m 22s
+[2026-11-12 19:36:08] Training started (experiment135_ft6, device: cuda)
+[2026-11-12 19:36:08] Validation set: none
+[2026-11-12 20:03:01] Epoch 1 | Train Loss: 0.6966 | (no val set)
+[2026-11-12 20:03:01] --> Saving checkpoint...
+[2026-11-12 20:03:02] Training finished - total duration: 0h 26m 53s
+[2026-11-12 20:19:08] Training started (experiment135_ft7, device: cuda)
+[2026-11-12 20:19:08] Validation set: none
+[2026-11-12 21:12:51] Epoch 1 | Train Loss: 0.6327 | (no val set)
+[2026-11-12 21:12:51] --> Saving checkpoint...
+[2026-11-12 21:12:51] Training finished - total duration: 0h 53m 43s
+[2026-11-12 21:28:41] Training started (experiment135_ft8, device: cuda)
+[2026-11-12 21:28:41] Validation set: none
+[2026-11-12 22:49:08] Epoch 1 | Train Loss: 0.6099 | (no val set)
+[2026-11-12 22:49:08] --> Saving checkpoint...
+[2026-11-12 22:49:09] Training finished - total duration: 1h 20m 27s
+[2026-11-12 23:04:49] Training started (experiment135_ft9, device: cuda)
+[2026-11-12 23:04:49] Validation set: none
+[2026-11-13 00:52:01] Epoch 1 | Train Loss: 0.5959 | (no val set)
+[2026-11-13 00:52:01] --> Saving checkpoint...
+[2026-11-13 00:52:02] Training finished - total duration: 1h 47m 12s
+[2026-11-13 01:07:49] Training started (experiment135_ft10, device: cuda)
+[2026-11-13 01:07:49] Validation set: none
+[2026-11-13 03:35:26] Epoch 1 | Train Loss: 0.5841 | (no val set)
+[2026-11-13 03:35:26] --> Saving checkpoint...
+[2026-11-13 03:35:27] Training finished - total duration: 2h 27m 37s
+[2026-11-13 08:27:12] Training started (experiment135_ft11, device: cuda)
+[2026-11-13 08:27:12] Validation set: none
+[2026-11-13 08:54:04] Epoch 1 | Train Loss: 0.6964 | (no val set)
+[2026-11-13 08:54:04] --> Saving checkpoint...
+[2026-11-13 09:20:59] Epoch 2 | Train Loss: 0.5002 | (no val set)
+[2026-11-13 09:20:59] --> Saving checkpoint...
+[2026-11-13 09:21:00] Training finished - total duration: 0h 53m 47s
+[2026-11-13 09:37:12] Training started (experiment135_ft12, device: cuda)
+[2026-11-13 09:37:12] Validation set: none
+[2026-11-13 10:30:54] Epoch 1 | Train Loss: 0.6332 | (no val set)
+[2026-11-13 10:30:54] --> Saving checkpoint...
+[2026-11-13 11:24:35] Epoch 2 | Train Loss: 0.5011 | (no val set)
+[2026-11-13 11:24:35] --> Saving checkpoint...
+[2026-11-13 11:24:36] Training finished - total duration: 1h 47m 23s
+[2026-11-13 11:40:42] Training started (experiment135_ft13, device: cuda)
+[2026-11-13 11:40:42] Validation set: none
+[2026-11-13 13:01:07] Epoch 1 | Train Loss: 0.6101 | (no val set)
+[2026-11-13 13:01:07] --> Saving checkpoint...
+[2026-11-13 14:21:38] Epoch 2 | Train Loss: 0.5022 | (no val set)
+[2026-11-13 14:21:38] --> Saving checkpoint...
+[2026-11-13 14:21:38] Training finished - total duration: 2h 40m 56s
+[2026-11-13 14:37:22] Training started (experiment135_ft14, device: cuda)
+[2026-11-13 14:37:22] Validation set: none
+[2026-11-13 16:24:37] Epoch 1 | Train Loss: 0.5959 | (no val set)
+[2026-11-13 16:24:37] --> Saving checkpoint...
+[2026-11-13 18:11:48] Epoch 2 | Train Loss: 0.5023 | (no val set)
+[2026-11-13 18:11:48] --> Saving checkpoint...
+[2026-11-13 18:11:49] Training finished - total duration: 3h 34m 27s
+[2026-11-13 18:27:38] Training started (experiment135_ft15, device: cuda)
+[2026-11-13 18:27:38] Validation set: none
+[2026-11-13 20:55:09] Epoch 1 | Train Loss: 0.5841 | (no val set)
+[2026-11-13 20:55:09] --> Saving checkpoint...
+[2026-11-13 23:22:51] Epoch 2 | Train Loss: 0.5030 | (no val set)
+[2026-11-13 23:22:51] --> Saving checkpoint...
+[2026-11-13 23:22:52] Training finished - total duration: 4h 55m 14s
