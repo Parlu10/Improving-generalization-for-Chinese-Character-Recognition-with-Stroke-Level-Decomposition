@@ -29,7 +29,7 @@ training_source:
   mode: real              # real | synthetic | mixed
   init_weights_from: null
   finetune_lr:      # absolute LR for fine-tuning (overrides optimizer.peak_lr)
-  finetune_lr_scale: 0.2  # fallback: fine-tune LR = optimizer.peak_lr * scale (used only if finetune_lr is not set)
+  finetune_lr_scale: 0.1  # fallback: fine-tune LR = optimizer.peak_lr * scale (used only if finetune_lr is not set)
 
 synthetic:
   prebuilt_file: data/synthetic_wide.pkl  # pre-generated pool; null = render from fonts
