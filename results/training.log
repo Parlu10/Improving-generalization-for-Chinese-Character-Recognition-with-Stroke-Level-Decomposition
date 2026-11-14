@@ -591,3 +591,8 @@
 [2026-11-13 23:22:51] Epoch 2 | Train Loss: 0.5030 | (no val set)
 [2026-11-13 23:22:51] --> Saving checkpoint...
 [2026-11-13 23:22:52] Training finished - total duration: 4h 55m 14s
+[2026-11-14 01:00:15] Training started (experiment135_ft16, device: cuda)
+[2026-11-14 01:00:15] Validation set: none
+[2026-11-14 03:27:34] Epoch 1 | Train Loss: 0.6212 | (no val set)
+[2026-11-14 03:27:34] --> Saving checkpoint...
+[2026-11-14 03:27:34] Training finished - total duration: 2h 27m 19s
