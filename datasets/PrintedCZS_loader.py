@@ -13,7 +13,7 @@ def read_multiple_lmdb(lmdb_paths, resize_to=None):
     all_samples = []
 
     for path in lmdb_paths:
-        print(f"Lettura di: {path}...")
+        print(f"Reading: {path}...")
         samples = read_lmdb(path, resize_to)
         all_samples.extend(samples)
 
@@ -22,7 +22,7 @@ def read_multiple_lmdb(lmdb_paths, resize_to=None):
 
 def read_lmdb(lmdb_path, resize_to=None):
     """
-    Legge un dataset LMDB e restituisce una lista di sample nel formato:
+    Reads an LMDB dataset and returns a list of samples in the format:
 
     {
         "tag_code": str,
@@ -79,12 +79,12 @@ def read_lmdb(lmdb_path, resize_to=None):
 
 
 def find_distributions(samples):
-    """Calcola la frequenza di ogni carattere."""
+    """Computes the frequency of each character."""
     return Counter(sample["tag_code"] for sample in samples)
 
 
 def set_chinese_font():
-    """Imposta automaticamente un font CJK disponibile nel sistema."""
+    """Automatically sets an available CJK font on the system."""
 
     preferred_fonts = [
         'Microsoft YaHei',
@@ -101,10 +101,10 @@ def set_chinese_font():
         if font in available_fonts:
             plt.rcParams['font.family'] = 'sans-serif'
             plt.rcParams['font.sans-serif'] = [font]
-            print(f"Font selezionato: {font}")
+            print(f"Selected font: {font}")
             return
 
-    print("Nessun font CJK trovato. Uso font di default.")
+    print("No CJK font found. Using the default font.")
 
 def main():
 
@@ -118,35 +118,35 @@ def main():
         "./data/PrintedCZS/test_1000"
     ])
 
-    print(f"\nNumero totale di campioni: {len(samples)}")
+    print(f"\nTotal number of samples: {len(samples)}")
 
     if len(samples) > 210:
 
         sample = samples[210]
 
-        print(f"Esempio - Tag Code: {sample['tag_code']}")
+        print(f"Example - Tag Code: {sample['tag_code']}")
 
         plt.figure(figsize=(5, 5))
-        plt.title(f"Carattere: {sample['tag_code']}")
+        plt.title(f"Character: {sample['tag_code']}")
         plt.imshow(sample["image"], cmap="gray")
         plt.axis("off")
         plt.show()
 
     distribution = find_distributions(samples)
 
-    print("\n--- Top 20 Caratteri più comuni ---")
+    print("\n--- Top 20 Most Common Characters ---")
 
     for tag, freq in distribution.most_common(20):
-        print(f"Carattere: {tag} | Occorrenze: {freq}")
+        print(f"Character: {tag} | Occurrences: {freq}")
 
-    print(f"\nNumero di classi distinte: {len(distribution)}")
+    print(f"\nNumber of distinct classes: {len(distribution)}")
 
     rare_chars = [
         c for c, n in distribution.items()
         if n < 5
     ]
 
-    print(f"Numero di caratteri rari (meno di 5 occorrenze): {len(rare_chars)}")
+    print(f"Number of rare characters (fewer than 5 occurrences): {len(rare_chars)}")
 
     save_samples(samples, "printed_samples.pkl")
 

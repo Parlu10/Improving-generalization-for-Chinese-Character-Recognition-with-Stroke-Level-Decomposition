@@ -204,6 +204,8 @@ def parse_args():
                               "(overrides optimizer.peak_lr)")
     parser.add_argument("--checkpoint-dir", type=str, default=".",
                          help="Directory in which to save checkpoints")
+    parser.add_argument("--samples", type=str, default="samples_data.pkl",
+                         help="Samples pickle to load from data/ (default: samples_data.pkl)")
     parser.add_argument("--split-mode", type=str, default=None,
                          choices=["random", "paper"],
                          help="Override split.mode in configs/data.yaml (random | paper)")
@@ -256,7 +258,7 @@ def train():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print("Device:", device)
 
-    samples = load_samples()
+    samples = load_samples(os.path.basename(args.samples))
 
     char2stroke = build_char2stroke(samples)
     char2id, _ = build_char_id_mapping(char2stroke)
