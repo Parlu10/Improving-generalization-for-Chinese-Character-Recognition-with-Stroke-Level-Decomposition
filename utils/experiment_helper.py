@@ -18,7 +18,7 @@ def get_next_experiment_number(runs_dir="runs", prefix="experiment"):
 
     return max(existing_numbers, default=0) + 1
 
-def get_finetune_run_name(init_weights_from, runs_dir="runs"):
+def get_finetune_run_name(init_weights_from, runs_dir="runs", tag=None):
     """
     Nome per una run di fine-tuning partita da un checkpoint pretrained.
 
@@ -26,6 +26,10 @@ def get_finetune_run_name(init_weights_from, runs_dir="runs"):
     basename del checkpoint) e K e' un contatore per-parent. Da uno stesso
     pretrained si possono quindi fare piu' fine-tuning, ognuno con il proprio
     K incrementale (experiment133_ft1, experiment133_ft2, ...).
+
+    Se `tag` e' specificato il nome diventa experiment{P}_{tag}_ft{K}; il
+    contatore K resta condiviso tra run taggate e non taggate dello stesso
+    parent, cosi' i numeri non vengono riassegnati.
     """
     basename = os.path.basename(init_weights_from)
 
@@ -41,7 +45,9 @@ def get_finetune_run_name(init_weights_from, runs_dir="runs"):
 
     # Contatore ft per-parent: esperimenti di altri parent (es. experiment13)
     # non collidono perche' il numero parent e' letterale nel pattern.
-    pattern = re.compile(rf"^experiment{parent_num}_ft(\d+)$")
+    # Il tag opzionale non spezza il contatore: sia experiment{P}_ft{K} sia
+    # experiment{P}_{tag}_ft{K} contribuiscono allo stesso massimo.
+    pattern = re.compile(rf"^experiment{parent_num}(?:_[A-Za-z0-9]+)?_ft(\d+)$")
 
     existing_ft = []
     if os.path.exists(runs_dir):
@@ -52,4 +58,5 @@ def get_finetune_run_name(init_weights_from, runs_dir="runs"):
 
     next_ft = max(existing_ft, default=0) + 1
 
-    return f"experiment{parent_num}_ft{next_ft}"
+    prefix = f"experiment{parent_num}_{tag}" if tag else f"experiment{parent_num}"
+    return f"{prefix}_ft{next_ft}"

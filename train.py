@@ -218,6 +218,9 @@ def parse_args():
                          help="Name of the run, used for the TensorBoard dir in runs/ and for "
                               "the checkpoint file names. Default: auto-numbered from runs/ as "
                               "experiment<N>")
+    parser.add_argument("--run-tag", type=str, default=None,
+                         help="Optional tag for auto-named fine-tuning runs "
+                              "(experiment{P}_{tag}_ft{K}); ignored with --run-name")
     return parser.parse_args()
 
 
@@ -561,7 +564,7 @@ def train():
     if args.run_name:
         experiment_name = args.run_name
     elif init_weights_from:
-        experiment_name = get_finetune_run_name(init_weights_from)
+        experiment_name = get_finetune_run_name(init_weights_from, tag=args.run_tag)
         print(f"Fine-tuning run name (derived from {init_weights_from}): {experiment_name}")
     else:
         experiment_num = get_next_experiment_number()
