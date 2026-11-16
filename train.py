@@ -207,8 +207,8 @@ def parse_args():
     parser.add_argument("--samples", type=str, default="samples_data.pkl",
                          help="Samples pickle to load from data/ (default: samples_data.pkl)")
     parser.add_argument("--split-mode", type=str, default=None,
-                         choices=["random", "paper"],
-                         help="Override split.mode in configs/data.yaml (random | paper)")
+                         choices=["random", "paper", "full"],
+                         help="Override split.mode in configs/data.yaml (random | paper | full)")
     parser.add_argument("--split-m", type=int, default=None,
                          help="Override split.paper.m in configs/data.yaml (only used in paper mode)")
     parser.add_argument("--val-ratio", type=float, default=None,

@@ -61,6 +61,19 @@ def split_by_class(samples, train_ratio=0.7, val_ratio=0.15, seed=42):
         test_chars
     )
 
+def split_full(samples):
+    """
+    Training on every class present in the samples: no validation and no
+    test split. Used for the seen-character setting, where the evaluation
+    is done on an external dataset (ICDAR2013) with its own split file.
+    """
+    train_chars = {sample["tag_code"] for sample in samples}
+
+    print("Full split (training on all classes)")
+    print("Classi training:", len(train_chars))
+
+    return train_chars, set(), set()
+
 #paper splits
 
 def order_chars_gb2312(chars):
@@ -157,6 +170,11 @@ def get_split_path(cfg_data):
             os.path.dirname(cfg_data.split.split_path) or ".",
             f"paper_m{cfg_data.split.paper.m}.pt"
         )
+    if cfg_data.split.mode == "full":
+        return os.path.join(
+            os.path.dirname(cfg_data.split.split_path) or ".",
+            "full_split.pt"
+        )
     return cfg_data.split.split_path
 
 def create_split(samples, split_path, train_ratio=0.7, val_ratio=0.15,
@@ -179,6 +197,8 @@ def create_split(samples, split_path, train_ratio=0.7, val_ratio=0.15,
             val_ratio=val_ratio,
             seed=seed
         )
+    elif mode == "full":
+        train_chars, val_chars, test_chars = split_full(samples)
     else:
         _, _, _, train_chars, val_chars, test_chars = split_by_class(
             samples,

@@ -89,6 +89,8 @@ def main():
                          help="Override split.mode in configs/data.yaml (random | paper)")
     parser.add_argument("--split-m", type=int, default=None,
                          help="Override split.paper.m in configs/data.yaml (only used in paper mode)")
+    parser.add_argument("--split-path", type=str, default=None,
+                         help="Override the split file path (e.g. data/icdar2013_split.pt)")
     args = parser.parse_args()
 
     cfg_data = load_config("configs/data.yaml")
@@ -149,7 +151,8 @@ def main():
     #    for c in ambiguous_chars
     #]).to(device)
 
-    _, _, test_classes = load_split(get_split_path(cfg_data))
+    split_path = args.split_path or get_split_path(cfg_data)
+    _, _, test_classes = load_split(split_path)
 
     test_samples = [
         s for s in samples
