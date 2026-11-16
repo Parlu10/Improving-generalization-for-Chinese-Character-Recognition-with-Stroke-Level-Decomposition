@@ -139,3 +139,54 @@ def save_confusion_matrix(confusion, output_file="stroke_confusion_matrix.csv", 
 def save_predictions(prediction_rows, output_file="predictions.csv"):
     df = pd.DataFrame(prediction_rows)
     df.to_csv(f"results/{output_file}", index=False, encoding="utf-8-sig")
+
+
+def save_non_confusable_summary(
+    experiment,
+    checkpoint,
+    samples,
+    split_path,
+    total,
+    char_acc,
+    n_non_c,
+    char_acc_non_c,
+    n_c,
+    char_acc_c,
+    output_file="non_confusable_summary.csv"
+):
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    full_path = f"results/{output_file}"
+    file_exists = os.path.isfile(full_path)
+
+    with open(full_path, "a", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+
+        if not file_exists:
+            writer.writerow([
+                "experiment",
+                "timestamp",
+                "checkpoint",
+                "samples",
+                "split_path",
+                "total",
+                "char_acc",
+                "n_non_c",
+                "char_acc_non_c",
+                "n_c",
+                "char_acc_c"
+            ])
+
+        writer.writerow([
+            experiment,
+            timestamp,
+            checkpoint,
+            samples,
+            split_path,
+            total,
+            char_acc,
+            n_non_c,
+            char_acc_non_c,
+            n_c,
+            char_acc_c
+        ])
