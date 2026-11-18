@@ -646,3 +646,13 @@
 [2026-11-16 09:48:25] Epoch 1 | Train Loss: 0.6129 | (no val set)
 [2026-11-16 09:48:25] --> Saving checkpoint...
 [2026-11-16 09:48:25] Training finished - total duration: 0h 27m 09s
+[2026-11-17 03:15:55] Training started (seen_icdar, device: cuda)
+[2026-11-17 03:15:55] Validation set: none
+[2026-11-17 06:37:00] Epoch 1 | Train Loss: 0.6045 | (no val set)
+[2026-11-17 06:37:00] --> Saving checkpoint...
+[2026-11-17 06:37:01] Training finished - total duration: 3h 21m 05s
+[2026-11-17 23:21:58] Training started (seen_icdar, device: cuda)
+[2026-11-17 23:21:58] Validation set: none
+[2026-11-18 02:43:14] Epoch 1 | Train Loss: 0.6156 | (no val set)
+[2026-11-18 02:43:14] --> Saving checkpoint...
+[2026-11-18 02:43:15] Training finished - total duration: 3h 21m 17s
