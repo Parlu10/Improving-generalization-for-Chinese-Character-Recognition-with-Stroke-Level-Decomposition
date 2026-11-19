@@ -91,10 +91,11 @@ def draw_chart(
         ax.axvline(mean_x, color=COLORS[key], linestyle="--", linewidth=1.2, alpha=0.9)
 
     ax.set_xticks(x)
-    ax.set_xticklabels([str(l) for l in all_lengths])
-    ax.set_xlabel("Length (strokes)")
-    ax.set_ylabel("Number of characters")
-    ax.set_title("Length distribution", fontsize=14, fontweight="bold", loc="left")
+    ax.set_xticklabels([str(l) for l in all_lengths], fontsize=18)
+    ax.tick_params(axis="y", labelsize=18)
+    ax.set_xlabel("Length (strokes)", fontsize=24)
+    ax.set_ylabel("Number of characters", fontsize=24)
+    ax.set_title("Length distribution", fontsize=28, fontweight="bold", loc="left")
 
     ax.grid(axis="y", color="#DDDDDD", linewidth=0.8)
     ax.set_axisbelow(True)  # keep the grid behind the bars
@@ -102,7 +103,7 @@ def draw_chart(
         ax.spines[side].set_visible(False)
 
     ax.set_xlim(-0.8, n - 0.2)
-    ax.legend(loc="upper right", frameon=True)
+    ax.legend(loc="upper right", frameon=True, fontsize=26)
 
     fig.tight_layout()
 
